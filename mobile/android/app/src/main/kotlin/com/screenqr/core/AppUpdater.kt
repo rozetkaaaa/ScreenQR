@@ -1,19 +1,12 @@
 package com.screenqr.core
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import androidx.core.content.FileProvider
 import com.screenqr.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -42,24 +35,15 @@ data class AppUpdateInfo(
 )
 
 /**
- * Result of attempting to launch the system APK installer.
- */
-sealed class InstallLaunchResult {
-    data object Launched : InstallLaunchResult()
-    data class PermissionRequired(val settingsIntent: Intent) : InstallLaunchResult()
-    data class Failed(val reason: String) : InstallLaunchResult()
-}
-
-/**
- * Native Android OTA Auto-Updater for ScreenQR.
+ * Native Android release update checker for ScreenQR.
  *
  * Fetches the canonical GitHub Pages manifest (`https://rozetkaaaa.github.io/ScreenQR/version.json`)
  * with automatic fallback to GitHub Releases API (`https://api.github.com/repos/rozetkaaaa/ScreenQR/releases/latest`),
- * compares SemVer against [BuildConfig.VERSION_NAME], downloads the Android APK to the app cache directory,
- * strictly verifies its SHA-256 checksum, and launches the native Android package installer via [FileProvider].
+ * compares SemVer against [BuildConfig.VERSION_NAME], and returns verified release metadata so the user
+ * can open the official HTTPS release page cleanly in their browser (zero REQUEST_INSTALL_PACKAGES).
  */
 class AppUpdater(
-    private val context: Context,
+    @Suppress("unused") private val context: Context,
     private val currentVersion: String = BuildConfig.VERSION_NAME,
     private val manifestUrl: String = CANONICAL_MANIFEST_URL,
     private val fallbackApiUrl: String = FALLBACK_GITHUB_API_URL,
@@ -75,121 +59,6 @@ class AppUpdater(
             return@withContext primary
         }
         fetchFromGitHubApi(timeoutMs)
-    }
-
-    /**
-     * Downloads the APK asset into `cacheDir/updates/`, computes its SHA-256 digest,
-     * and enforces strict checksum equality before returning the verified APK file.
-     */
-    suspend fun downloadAndVerifyApk(
-        info: AppUpdateInfo,
-        onProgress: ((downloadedBytes: Long, totalBytes: Long) -> Unit)? = null,
-        timeoutMs: Int = DOWNLOAD_TIMEOUT_MS,
-    ): File = withContext(Dispatchers.IO) {
-        if (!isValidHttpsUrl(info.apkUrl)) {
-            throw UpdateVerificationException("Refusing non-HTTPS APK download URL")
-        }
-        val expectedHash = normalizeSha256(info.apkSha256)
-            ?: throw UpdateVerificationException("Missing or invalid SHA-256 digest for APK asset")
-
-        val updatesDir = File(context.cacheDir, UPDATES_SUBDIR).apply { mkdirs() }
-        cleanupOldFiles(updatesDir)
-
-        val safeVersion = info.latestVersion.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val partFile = File(updatesDir, "ScreenQR-$safeVersion.apk.part")
-        val finalFile = File(updatesDir, "ScreenQR-$safeVersion.apk")
-
-        if (partFile.exists()) partFile.delete()
-        if (finalFile.exists()) finalFile.delete()
-
-        val conn = openHttpsConnection(info.apkUrl, timeoutMs, acceptHeader = "application/octet-stream")
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                throw IOException("APK download failed with HTTP $code")
-            }
-
-            val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: info.apkSizeBytes
-            val digest = MessageDigest.getInstance("SHA-256")
-            var downloaded = 0L
-            var lastReported = 0L
-
-            BufferedInputStream(conn.inputStream).use { input ->
-                FileOutputStream(partFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read <= 0) break
-                        output.write(buffer, 0, read)
-                        digest.update(buffer, 0, read)
-                        downloaded += read
-                        if (onProgress != null && (downloaded - lastReported >= 64 * 1024 || downloaded == totalBytes)) {
-                            lastReported = downloaded
-                            onProgress(downloaded, totalBytes)
-                        }
-                    }
-                    output.flush()
-                }
-            }
-
-            onProgress?.invoke(downloaded, totalBytes)
-
-            val actualHash = digest.digest().toHexString()
-            if (!MessageDigest.isEqual(actualHash.toByteArray(Charsets.US_ASCII), expectedHash.toByteArray(Charsets.US_ASCII))) {
-                partFile.delete()
-                throw UpdateVerificationException(
-                    "APK SHA-256 mismatch: expected=$expectedHash actual=$actualHash",
-                )
-            }
-
-            if (!partFile.renameTo(finalFile)) {
-                // Fallback copy if rename fails across storage boundaries
-                partFile.copyTo(finalFile, overwrite = true)
-                partFile.delete()
-            }
-
-            // Re-verify final file hash on disk as defense in depth
-            val verifiedOnDisk = computeFileSha256(finalFile)
-            if (!MessageDigest.isEqual(verifiedOnDisk.toByteArray(Charsets.US_ASCII), expectedHash.toByteArray(Charsets.US_ASCII))) {
-                finalFile.delete()
-                throw UpdateVerificationException("On-disk SHA-256 verification failed after move")
-            }
-
-            finalFile
-        } catch (err: Throwable) {
-            partFile.delete()
-            throw err
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    /**
-     * Launches the native Android APK installer via [FileProvider].
-     * On Android 8+ (API 26+), checks [android.content.pm.PackageManager.canRequestPackageInstalls]
-     * first and returns [InstallLaunchResult.PermissionRequired] with the system settings intent if needed.
-     */
-    fun launchApkInstaller(apkFile: File): InstallLaunchResult {
-        if (!apkFile.exists() || !apkFile.isFile) {
-            return InstallLaunchResult.Failed("APK file does not exist")
-        }
-        if (!canInstallPackages(context)) {
-            return InstallLaunchResult.PermissionRequired(buildUnknownSourcesSettingsIntent(context))
-        }
-
-        return try {
-            val authority = "${context.packageName}.fileprovider"
-            val apkUri = FileProvider.getUriForFile(context, authority, apkFile)
-            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, APK_MIME_TYPE)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(installIntent)
-            InstallLaunchResult.Launched
-        } catch (err: Throwable) {
-            InstallLaunchResult.Failed(err.message ?: "Unable to launch package installer")
-        }
     }
 
     private fun fetchFromCanonicalManifest(timeoutMs: Int): AppUpdateInfo {
@@ -348,23 +217,12 @@ class AppUpdater(
         throw IOException("Too many redirects while fetching $initialUrl")
     }
 
-    private fun cleanupOldFiles(dir: File) {
-        dir.listFiles()?.forEach { f ->
-            if (f.isFile && (f.name.endsWith(".apk") || f.name.endsWith(".part"))) {
-                runCatching { f.delete() }
-            }
-        }
-    }
-
     companion object {
         const val CANONICAL_MANIFEST_URL = "https://rozetkaaaa.github.io/ScreenQR/version.json"
         const val FALLBACK_GITHUB_API_URL = "https://api.github.com/repos/rozetkaaaa/ScreenQR/releases/latest"
         const val DEFAULT_RELEASES_URL = "https://github.com/rozetkaaaa/ScreenQR/releases/latest"
         private const val DEFAULT_APK_NAME = "ScreenQR-android.apk"
-        private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
-        private const val UPDATES_SUBDIR = "updates"
         private const val DEFAULT_TIMEOUT_MS = 10_000
-        private const val DOWNLOAD_TIMEOUT_MS = 120_000
         private const val MAX_REDIRECTS = 5
 
         private val SEMVER_REGEX = Regex("""^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+](.+))?$""", RegexOption.IGNORE_CASE)
@@ -447,25 +305,6 @@ class AppUpdater(
                 }
             }
             return digest.digest().toHexString()
-        }
-
-        fun canInstallPackages(context: Context): Boolean {
-            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.packageManager.canRequestPackageInstalls()
-            } else {
-                true
-            }
-        }
-
-        fun buildUnknownSourcesSettingsIntent(context: Context): Intent {
-            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${context.packageName}"),
-                )
-            } else {
-                Intent(Settings.ACTION_SECURITY_SETTINGS)
-            }
         }
 
         private fun ByteArray.toHexString(): String {

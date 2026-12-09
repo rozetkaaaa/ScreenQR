@@ -34,23 +34,20 @@ import com.screenqr.core.AppUpdateInfo
 import com.screenqr.core.AppUpdater
 import com.screenqr.core.ClipboardHelper
 import com.screenqr.core.HistoryEntry
-import com.screenqr.core.InstallLaunchResult
 import com.screenqr.core.PayloadKind
 import com.screenqr.core.QrDecoder
 import com.screenqr.core.ScanHistoryStore
 import com.screenqr.core.ScreenQRPrefs
-import com.screenqr.core.UpdateVerificationException
 import com.screenqr.service.ScreenQRAccessibilityService
 import com.screenqr.service.ScreenQRTileService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.util.Date
 
 /**
  * Quiet Glass Material 3 onboarding, always-on persistence dashboard, settings,
- * native OTA updater, live Test QR generator, and local scan history viewer.
+ * native update checker, live Test QR generator, and local scan history viewer.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -60,8 +57,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var appUpdater: AppUpdater
 
     private var availableUpdate: AppUpdateInfo? = null
-    private var pendingInstallApk: File? = null
-    private var awaitingInstallPermission: Boolean = false
     private var isUpdateBusy: Boolean = false
 
     private lateinit var tvAppVersion: TextView
@@ -255,9 +250,6 @@ class MainActivity : AppCompatActivity() {
             try {
                 val info = appUpdater.checkForUpdate()
                 if (info.isUpdateAvailable) {
-                    if (availableUpdate?.latestVersion != info.latestVersion) {
-                        pendingInstallApk = null
-                    }
                     availableUpdate = info
                     tvUpdateBannerTitle.text = getString(R.string.update_status_available, info.latestVersion)
                     tvUpdateBannerNotes.text = info.releaseNotes.ifBlank {
@@ -287,96 +279,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun downloadAndInstallUpdate(info: AppUpdateInfo) {
-        if (isUpdateBusy) return
-        if (info.apkUrl.isBlank()) {
-            Toast.makeText(this, R.string.toast_update_no_apk, Toast.LENGTH_LONG).show()
-            return
-        }
-
-        // If already downloaded & verified on disk, install directly
-        val existingApk = pendingInstallApk
-        if (existingApk != null && existingApk.exists()) {
-            launchVerifiedApk(existingApk)
-            return
-        }
-
-        isUpdateBusy = true
-        btnInstallUpdate.isEnabled = false
-        btnCheckUpdates.isEnabled = false
-        progressUpdateDownload.visibility = View.VISIBLE
-        progressUpdateDownload.isIndeterminate = true
-        tvUpdateStatus.text = getString(R.string.update_status_downloading, 0)
-
-        lifecycleScope.launch {
-            try {
-                val verifiedApk = appUpdater.downloadAndVerifyApk(
-                    info = info,
-                    onProgress = { downloaded, total ->
-                        runOnUiThread {
-                            if (total > 0L) {
-                                val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
-                                progressUpdateDownload.isIndeterminate = false
-                                progressUpdateDownload.setProgressCompat(pct, true)
-                                tvUpdateStatus.text = if (pct >= 100) {
-                                    getString(R.string.update_status_verifying)
-                                } else {
-                                    getString(R.string.update_status_downloading, pct)
-                                }
-                            }
-                        }
-                    },
-                )
-                pendingInstallApk = verifiedApk
-                progressUpdateDownload.visibility = View.GONE
-                launchVerifiedApk(verifiedApk)
-            } catch (_: UpdateVerificationException) {
-                progressUpdateDownload.visibility = View.GONE
-                tvUpdateStatus.text = getString(R.string.toast_update_sha_failed)
-                Toast.makeText(this@MainActivity, R.string.toast_update_sha_failed, Toast.LENGTH_LONG).show()
-            } catch (_: Throwable) {
-                progressUpdateDownload.visibility = View.GONE
-                tvUpdateStatus.text = getString(R.string.update_status_failed)
-                Toast.makeText(this@MainActivity, R.string.toast_update_install_failed, Toast.LENGTH_LONG).show()
-            } finally {
-                isUpdateBusy = false
-                btnInstallUpdate.isEnabled = true
-                btnCheckUpdates.isEnabled = true
+        val targetUrl = info.releasePageUrl.takeIf { AppUpdater.isValidHttpsUrl(it) }
+            ?: info.apkUrl.takeIf { AppUpdater.isValidHttpsUrl(it) }
+            ?: AppUpdater.DEFAULT_RELEASES_URL
+        try {
+            val browserIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(targetUrl)).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
             }
-        }
-    }
-
-    private fun launchVerifiedApk(apkFile: File) {
-        when (val result = appUpdater.launchApkInstaller(apkFile)) {
-            is InstallLaunchResult.Launched -> {
-                awaitingInstallPermission = false
-            }
-            is InstallLaunchResult.PermissionRequired -> {
-                awaitingInstallPermission = true
-                MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.update_permission_title)
-                    .setMessage(R.string.update_permission_message)
-                    .setPositiveButton(R.string.btn_open_install_settings) { _, _ ->
-                        startActivity(result.settingsIntent)
-                    }
-                    .setNegativeButton(R.string.btn_cancel) { _, _ ->
-                        awaitingInstallPermission = false
-                    }
-                    .show()
-            }
-            is InstallLaunchResult.Failed -> {
-                awaitingInstallPermission = false
-                Toast.makeText(this, R.string.toast_update_install_failed, Toast.LENGTH_LONG).show()
-            }
+            startActivity(browserIntent)
+        } catch (_: Throwable) {
+            Toast.makeText(this, R.string.toast_update_install_failed, Toast.LENGTH_LONG).show()
         }
     }
 
     private fun resumePendingApkInstallIfAllowed() {
-        val apk = pendingInstallApk ?: return
-        if (!awaitingInstallPermission) return
-        if (AppUpdater.canInstallPackages(this) && apk.exists()) {
-            awaitingInstallPermission = false
-            launchVerifiedApk(apk)
-        }
+        // Updates open official HTTPS GitHub Releases in the browser (zero REQUEST_INSTALL_PACKAGES).
     }
 
     private fun requestAddQuickSettingsTile() {

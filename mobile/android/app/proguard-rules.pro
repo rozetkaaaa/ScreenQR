@@ -1,6 +1,6 @@
-# Keep ScreenQR Android components & ZXing QR core
--keep class com.screenqr.service.** { *; }
--keep class com.screenqr.ui.** { *; }
--keep class com.screenqr.core.** { *; }
+# Keep ScreenQR Android components, models, and ZXing QR core intact under R8
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class com.screenqr.** { *; }
 -keep class com.google.zxing.** { *; }
 -dontwarn com.google.zxing.**
+-dontwarn kotlinx.coroutines.**

@@ -256,17 +256,60 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Run Android unit tests and build APK
-        working-directory: mobile/android
+      - name: Decode permanent Release Keystore
+        if: env.ANDROID_KEYSTORE_B64 != ''
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
-          gradle testDebugUnitTest assembleDebug
+          printf '%s' "${ANDROID_KEYSTORE_B64}" | base64 --decode > "${RUNNER_TEMP}/screenqr-release.p12"
+          chmod 600 "${RUNNER_TEMP}/screenqr-release.p12"
+          echo "ANDROID_KEYSTORE_PATH=${RUNNER_TEMP}/screenqr-release.p12" >> "$GITHUB_ENV"
 
-      - name: Stage canonical ScreenQR-android.apk
+      - name: Run Android unit tests and build signed Release APK
+        working-directory: mobile/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          APK_SRC="$(find mobile/android/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)"
+          if [ -n "${ANDROID_KEYSTORE_PATH:-}" ] && [ -f "${ANDROID_KEYSTORE_PATH}" ]; then
+            gradle testReleaseUnitTest assembleRelease
+          else
+            gradle testDebugUnitTest assembleDebug
+          fi
+
+      - name: Stage and verify canonical ScreenQR-android.apk
+        run: |
+          if [ -d mobile/android/app/build/outputs/apk/release ]; then
+            APK_SRC="$(find mobile/android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' ! -name '*-unsigned.apk' | head -n 1)"
+          else
+            APK_SRC=""
+          fi
+          if [ -z "${APK_SRC}" ]; then
+            APK_SRC="$(find mobile/android/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)"
+          fi
           test -n "${APK_SRC}"
           cp "${APK_SRC}" ScreenQR-android.apk
           ls -lh ScreenQR-android.apk
+
+          # Verify APK signature (v2+v3) and audit permissions via Android build-tools
+          BUILD_TOOLS="$(find "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)"
+          echo "Using build-tools: ${BUILD_TOOLS}"
+          "${BUILD_TOOLS}/apksigner" verify --verbose --print-certs ScreenQR-android.apk
+          BADGING="$("${BUILD_TOOLS}/aapt2" dump badging ScreenQR-android.apk)"
+          echo "${BADGING}" | grep -E "package:|application-debuggable|uses-permission:" || true
+          if echo "${BADGING}" | grep -q "application-debuggable"; then
+            echo "ERROR: Release APK must NOT be debuggable!" >&2
+            exit 1
+          fi
+          if echo "${BADGING}" | grep -q "REQUEST_INSTALL_PACKAGES"; then
+            echo "ERROR: Release APK must NOT request REQUEST_INSTALL_PACKAGES!" >&2
+            exit 1
+          fi
+
+      - name: Shred temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/screenqr-release.p12"
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4

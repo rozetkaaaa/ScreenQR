@@ -17,9 +17,8 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
 
-    <!-- Native OTA auto-update check, APK download & system installer launch -->
+    <!-- Native update availability check (opens official GitHub Releases in browser; no REQUEST_INSTALL_PACKAGES) -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Package visibility queries for Android 11+ (API 30+) -->
     <queries>
@@ -59,7 +58,7 @@
 
     <application
         android:name=".ScreenQRApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -67,6 +66,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.ScreenQR"
+        android:usesCleartextTraffic="false"
         tools:targetApi="35">
 
         <!-- Main onboarding, settings, test QR & history dashboard -->
@@ -166,17 +166,6 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
-        <!-- FileProvider for secure OTA APK installation via ACTION_VIEW -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
-
         <!-- Restores Quick Tile & service readiness after device reboot or app update -->
         <receiver
             android:name=".service.BootReceiver"
@@ -184,9 +173,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
     </application>
