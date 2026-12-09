@@ -268,11 +268,53 @@ jobs:
           name: screenqr-android-apk
           path: ScreenQR-android.apk
 
+  build-ios:
+    name: Build iOS Native IPA & Sign Apple Shortcut
+    runs-on: macos-latest
+    if: github.event_name == 'push' || inputs.publish_release != false
+    continue-on-error: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Sign Apple Shortcut for 1-tap iOS import
+        run: |
+          mkdir -p ios-out
+          if command -v shortcuts >/dev/null 2>&1; then
+            shortcuts sign --mode anyone \
+              --input mobile/ios/shortcut/ScreenQR-BackTap.shortcut \
+              --output ios-out/ScreenQR-BackTap.shortcut || \
+              cp mobile/ios/shortcut/ScreenQR-BackTap.shortcut ios-out/ScreenQR-BackTap.shortcut
+          else
+            cp mobile/ios/shortcut/ScreenQR-BackTap.shortcut ios-out/ScreenQR-BackTap.shortcut
+          fi
+
+      - name: Install XcodeGen and build unsigned ScreenQR-ios.ipa
+        run: |
+          brew install xcodegen
+          cd mobile/ios/ScreenQR
+          xcodegen generate
+          xcodebuild -project ScreenQR.xcodeproj -scheme ScreenQR -configuration Release \
+            -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          APP_PATH="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name 'ScreenQR.app' | head -n 1)"
+          test -d "${APP_PATH}"
+          mkdir -p Payload
+          cp -R "${APP_PATH}" Payload/
+          zip -qry ../../../ios-out/ScreenQR-ios.ipa Payload
+          ls -lh ../../../ios-out/ScreenQR-ios.ipa
+
+      - name: Upload iOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenqr-ios
+          path: ios-out/*
+
   publish-release:
     name: Publish GitHub Release & OTA Manifest
     runs-on: ubuntu-latest
     if: github.event_name == 'push' || inputs.publish_release != false
-    needs: [build-windows, build-macos, build-linux, build-android]
+    needs: [build-windows, build-macos, build-linux, build-android, build-ios]
     outputs:
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
@@ -336,7 +378,9 @@ jobs:
 
       - name: Stage iOS Shortcut and verify release assets
         run: |
-          cp mobile/ios/shortcut/ScreenQR-BackTap.shortcut release-artifacts/ScreenQR-BackTap.shortcut
+          if [ ! -s release-artifacts/ScreenQR-BackTap.shortcut ]; then
+            cp mobile/ios/shortcut/ScreenQR-BackTap.shortcut release-artifacts/ScreenQR-BackTap.shortcut
+          fi
           ls -lh release-artifacts/
           for asset in \
             ScreenQR.exe \
