@@ -109,6 +109,53 @@ function Stop-RunningScreenQR {
     } catch {
         # CIM optional fallback
     }
+
+    # Wait for processes & Windows image-section locks to release completely
+    $deadline = (Get-Date).AddSeconds(10)
+    while ((Get-Date) -lt $deadline) {
+        $alive = @(Get-Process -Name "ScreenQR" -ErrorAction SilentlyContinue)
+        if ($alive.Count -eq 0) { break }
+        Start-Sleep -Milliseconds 150
+    }
+    Start-Sleep -Milliseconds 350
+}
+
+function Copy-BinaryWithRetry {
+    param(
+        [Parameter(Mandatory = $true)][string]$SourcePath,
+        [Parameter(Mandatory = $true)][string]$DestPath
+    )
+
+    $stagedPath = "$DestPath.new"
+    $oldPath = "$DestPath.old"
+    if (Test-Path -LiteralPath $oldPath) {
+        Remove-Item -LiteralPath $oldPath -Force -ErrorAction SilentlyContinue
+    }
+    Copy-Item -LiteralPath $SourcePath -Destination $stagedPath -Force
+
+    for ($attempt = 1; $attempt -le 20; $attempt++) {
+        try {
+            if (Test-Path -LiteralPath $DestPath) {
+                try {
+                    Remove-Item -LiteralPath $DestPath -Force
+                } catch {
+                    # Windows permits renaming a transiently-locked executable
+                    if (Test-Path -LiteralPath $oldPath) {
+                        Remove-Item -LiteralPath $oldPath -Force -ErrorAction SilentlyContinue
+                    }
+                    Move-Item -LiteralPath $DestPath -Destination $oldPath -Force
+                }
+            }
+            Move-Item -LiteralPath $stagedPath -Destination $DestPath -Force
+            if (Test-Path -LiteralPath $oldPath) {
+                Remove-Item -LiteralPath $oldPath -Force -ErrorAction SilentlyContinue
+            }
+            return
+        } catch {
+            if ($attempt -eq 20) { throw }
+            Start-Sleep -Milliseconds 250
+        }
+    }
 }
 
 function Find-SystemPython {
@@ -336,7 +383,7 @@ if ($StandaloneSource) {
     if ($DryRun) {
         Write-Info "Would copy $StandaloneSource -> $InstalledExe"
     } else {
-        Copy-Item -Path $StandaloneSource -Destination $InstalledExe -Force
+        Copy-BinaryWithRetry -SourcePath $StandaloneSource -DestPath $InstalledExe
     }
     $LaunchTarget = $InstalledExe
     $LaunchTrayArgs = "--tray"
