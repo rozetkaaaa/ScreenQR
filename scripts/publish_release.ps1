@@ -74,8 +74,13 @@ $sumsPath = Join-Path $stageDir 'SHA256SUMS.txt'
 if ($LASTEXITCODE -ne 0) { throw "Manifest generation failed." }
 
 # Create or update GitHub Release
-$existing = gh release view $tag --repo $repo 2>$null
-if ($LASTEXITCODE -eq 0) {
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+$null = gh release view $tag --repo $repo 2>&1
+$releaseExists = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = $prevEap
+
+if ($releaseExists) {
     Write-Host "[ScreenQR] Updating existing GitHub Release $tag..." -ForegroundColor Cyan
     gh release upload $tag `
         (Join-Path $stageDir 'ScreenQR.exe') `
@@ -84,7 +89,9 @@ if ($LASTEXITCODE -eq 0) {
         $manifestPath `
         $sumsPath `
         --repo $repo --clobber
+    if ($LASTEXITCODE -ne 0) { throw "gh release upload failed." }
     gh release edit $tag --repo $repo --notes $ReleaseNotes --latest
+    if ($LASTEXITCODE -ne 0) { throw "gh release edit failed." }
 } else {
     Write-Host "[ScreenQR] Creating GitHub Release $tag..." -ForegroundColor Cyan
     gh release create $tag `
@@ -97,6 +104,7 @@ if ($LASTEXITCODE -eq 0) {
         --title "ScreenQR $tag" `
         --notes $ReleaseNotes `
         --latest
+    if ($LASTEXITCODE -ne 0) { throw "gh release create failed." }
 }
 
 # Deploy GitHub Pages (PWA + version.json + iOS shortcut portal)
@@ -116,14 +124,19 @@ try {
 
     $originUrl = (git remote get-url origin).Trim()
     Push-Location $pagesTmp
-    git init -b gh-pages | Out-Null
+    $prevEap2 = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    git init -b gh-pages 2>&1 | Out-Null
     git config user.name "ScreenQR Publisher"
     git config user.email "publisher@screenqr.local"
     git add -A
-    git commit -m "deploy: ScreenQR $tag PWA, version.json, and iOS shortcut portal" | Out-Null
+    git commit -m "deploy: ScreenQR $tag PWA, version.json, and iOS shortcut portal" 2>&1 | Out-Null
     git remote add origin $originUrl
-    git push -f origin gh-pages
+    git push -f origin gh-pages 2>&1
+    $pushRc = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap2
     Pop-Location
+    if ($pushRc -ne 0) { throw "git push gh-pages failed with code $pushRc" }
 } finally {
     Remove-Item -Recurse -Force $pagesTmp -ErrorAction SilentlyContinue
 }
