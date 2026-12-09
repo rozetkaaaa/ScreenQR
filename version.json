@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "app": "ScreenQR",
+  "version": "1.2.1",
+  "tag": "v1.2.1",
+  "repo": "rozetkaaaa/ScreenQR",
+  "published_at": "2026-12-09T02:41:43Z",
+  "release_page_url": "https://github.com/rozetkaaaa/ScreenQR/releases/tag/v1.2.1",
+  "pwa_url": "https://rozetkaaaa.github.io/ScreenQR/",
+  "release_notes": "ScreenQR v1.2.1: fixes PyInstaller onefile _MEIPASS2 self-update env leak and Windows PowerShell 5.1 schtasks stderr handling in install.ps1/uninstall.ps1; includes Quiet Glass v1.2 design system, lazy-cv2 low-RAM runtime (~2.3 MB idle RSS), and 5-min self-healing watchdog.",
+  "assets": {
+    "windows_exe": {
+      "name": "ScreenQR.exe",
+      "url": "https://github.com/rozetkaaaa/ScreenQR/releases/download/v1.2.1/ScreenQR.exe",
+      "sha256": "72755902f9a77040b9f83eed8b4c6163e4f23c9c8e9375041d7c3a0f6d8ac219",
+      "size": 81254927
+    },
+    "windows_zip": {
+      "name": "ScreenQR-windows-x64.zip",
+      "url": "https://github.com/rozetkaaaa/ScreenQR/releases/download/v1.2.1/ScreenQR-windows-x64.zip",
+      "sha256": "4b059d5b3a46d0d9a0fafdf32afff1f817bff946626d22850f90b95d28d31080",
+      "size": 80729251
+    },
+    "ios_shortcut": {
+      "name": "ScreenQR-BackTap.shortcut",
+      "url": "https://github.com/rozetkaaaa/ScreenQR/releases/download/v1.2.1/ScreenQR-BackTap.shortcut",
+      "sha256": "c34ae0aff4a8a65d953835f4120bffda9213824cfef6f7f9aa30b87fa0b67fb8",
+      "size": 3407
+    }
+  }
+}
