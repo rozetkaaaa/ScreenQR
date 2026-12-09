@@ -197,6 +197,20 @@ function Find-SystemPython {
     return $null
 }
 
+function Find-OnedirRuntime {
+    $candidates = @(
+        (Join-Path $SourceRoot "dist\ScreenQR\ScreenQR.exe"),
+        (Join-Path $ScriptDir "runtime\ScreenQR.exe"),
+        (Join-Path $ScriptDir "ScreenQR\ScreenQR.exe")
+    )
+    foreach ($cand in $candidates) {
+        if (Test-Path $cand) {
+            return (Resolve-Path (Split-Path -Parent $cand)).Path
+        }
+    }
+    return $null
+}
+
 function Find-StandaloneExe {
     $candidates = @(
         (Join-Path $SourceRoot "dist\ScreenQR.exe"),
@@ -353,7 +367,7 @@ function Register-WatchdogTask {
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor DarkCyan
-Write-Host "  ScreenQR v1.2.1 - Windows Smart Installer (Zero-UAC)" -ForegroundColor Cyan
+Write-Host "  ScreenQR v1.2.2 - Windows Smart Installer (Zero-UAC)" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor DarkCyan
 Write-Info "Source root : $SourceRoot"
 Write-Info "Install dir : $InstallDir"
@@ -362,6 +376,7 @@ Write-Host ""
 
 Stop-RunningScreenQR
 
+$OnedirSource = Find-OnedirRuntime
 $StandaloneSource = Find-StandaloneExe
 $IconSource = Join-Path $ScriptDir "screenqr.ico"
 $InstalledIcon = Join-Path $InstallDir "screenqr.ico"
@@ -376,7 +391,36 @@ if (-not $DryRun) {
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 }
 
-if ($StandaloneSource) {
+if ($OnedirSource) {
+    $InstallMode = "standalone-fast"
+    $RuntimeDest = Join-Path $InstallDir "runtime"
+    $InstalledExe = Join-Path $RuntimeDest "ScreenQR.exe"
+    Write-Step "Detected instant-start onedir runtime: $OnedirSource (zero unpack lag)"
+    if ($DryRun) {
+        Write-Info "Would mirror $OnedirSource -> $RuntimeDest"
+    } else {
+        $stagingDir = Join-Path $InstallDir "runtime.new"
+        $oldDir = Join-Path $InstallDir "runtime.old"
+        if (Test-Path -LiteralPath $stagingDir) { Remove-Item -LiteralPath $stagingDir -Recurse -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $oldDir) { Remove-Item -LiteralPath $oldDir -Recurse -Force -ErrorAction SilentlyContinue }
+        Copy-Item -Path $OnedirSource -Destination $stagingDir -Recurse -Force
+        if (Test-Path -LiteralPath $RuntimeDest) {
+            Move-Item -LiteralPath $RuntimeDest -Destination $oldDir -Force
+        }
+        Move-Item -LiteralPath $stagingDir -Destination $RuntimeDest -Force
+        if (Test-Path -LiteralPath $oldDir) { Remove-Item -LiteralPath $oldDir -Recurse -Force -ErrorAction SilentlyContinue }
+        # Clean legacy top-level onefile ScreenQR.exe if present
+        $legacyExe = Join-Path $InstallDir "ScreenQR.exe"
+        if (Test-Path -LiteralPath $legacyExe) {
+            Remove-Item -LiteralPath $legacyExe -Force -ErrorAction SilentlyContinue
+        }
+    }
+    $LaunchTarget = $InstalledExe
+    $LaunchTrayArgs = "--tray"
+    $LaunchWatchdogArgs = "--ensure-running"
+    $LaunchScanArgs = "--scan-now"
+    $IconLocation = "$InstalledExe,0"
+} elseif ($StandaloneSource) {
     $InstallMode = "standalone"
     $InstalledExe = Join-Path $InstallDir "ScreenQR.exe"
     Write-Step "Detected standalone binary: $StandaloneSource"

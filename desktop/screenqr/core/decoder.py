@@ -610,6 +610,7 @@ class QRDecoder:
         origin_y: int = 0,
         cursor_pos: Point | None = None,
         deep: bool = False,
+        fast_only: bool = False,
     ) -> tuple[list[QRDetection], float]:
         """Run the multi-stage QR decode pipeline on a NumPy image array."""
         t0 = time.perf_counter()
@@ -676,6 +677,80 @@ class QRDecoder:
             raw_detections.extend(s2_inv)
 
         if raw_detections and not deep:
+            result = self._deduplicate_and_sort(raw_detections, cursor_pos)
+            return result, (time.perf_counter() - t0) * 1000.0
+
+        # ------------------------------------------------------------------
+        # Fast-only interactive branch (skips 200ms cv2 import + 500ms OpenCV
+        # Aruco/Std passes; still runs cv2-free Cursor-ROI 2x + 2x2 tiles 2x!)
+        # ------------------------------------------------------------------
+        if fast_only and not deep:
+            if cursor_pos is not None:
+                local_cx = cursor_pos.x - origin_x
+                local_cy = cursor_pos.y - origin_y
+                roi, ox, oy = _extract_cursor_roi(
+                    gray,
+                    local_cursor=(local_cx, local_cy),
+                    box_size=self.cursor_roi_size,
+                )
+                if roi.size > 0:
+                    roi_2x = _upscale_fast(roi, scale=2.0, cv2_mod=None, linear=True)
+                    roi_hits = self._decode_zxing(
+                        roi_2x,
+                        stage="cursor_roi",
+                        origin_x=origin_x,
+                        origin_y=origin_y,
+                        offset_x=ox,
+                        offset_y=oy,
+                        scale=2.0,
+                        img_w=img_w,
+                        img_h=img_h,
+                        try_rotate=True,
+                        try_downscale=True,
+                        try_invert=True,
+                        confidence=0.95,
+                    )
+                    if roi_hits:
+                        result = self._deduplicate_and_sort(roi_hits, cursor_pos)
+                        return result, (time.perf_counter() - t0) * 1000.0
+
+            if max(img_w, img_h) > 900:
+                tiles = _generate_overlapping_tiles(
+                    gray,
+                    rows=self.tile_rows,
+                    cols=self.tile_cols,
+                    overlap=self.tile_overlap,
+                )
+                if cursor_pos is not None and tiles:
+                    local_cx = cursor_pos.x - origin_x
+                    local_cy = cursor_pos.y - origin_y
+                    tiles.sort(
+                        key=lambda item: math.hypot(
+                            (item[1] + item[0].shape[1] * 0.5) - local_cx,
+                            (item[2] + item[0].shape[0] * 0.5) - local_cy,
+                        )
+                    )
+                for tile, ox, oy in tiles:
+                    tile_2x = _upscale_fast(tile, scale=2.0, cv2_mod=None, linear=True)
+                    tile_hits = self._decode_zxing(
+                        tile_2x,
+                        stage="tiled_4k",
+                        origin_x=origin_x,
+                        origin_y=origin_y,
+                        offset_x=ox,
+                        offset_y=oy,
+                        scale=2.0,
+                        img_w=img_w,
+                        img_h=img_h,
+                        try_rotate=True,
+                        try_downscale=False,
+                        try_invert=True,
+                        confidence=0.92,
+                    )
+                    if tile_hits:
+                        raw_detections.extend(tile_hits)
+                        break
+
             result = self._deduplicate_and_sort(raw_detections, cursor_pos)
             return result, (time.perf_counter() - t0) * 1000.0
 
@@ -995,6 +1070,7 @@ class QRDecoder:
         frame: CaptureFrame,
         cursor_pos: Point | None = None,
         deep: bool = False,
+        fast_only: bool = False,
     ) -> tuple[list[QRDetection], float]:
         """Decode all QR codes from a ``CaptureFrame`` in virtual screen coordinates."""
         return self.decode_image(
@@ -1003,6 +1079,7 @@ class QRDecoder:
             origin_y=frame.origin_y,
             cursor_pos=cursor_pos,
             deep=deep,
+            fast_only=fast_only,
         )
 
     def decode_file(

@@ -73,11 +73,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_UI_POLL_ACTIVE_MS = 16
-_UI_POLL_IDLE_MS = 50
+_UI_POLL_ACTIVE_MS = 10
+_UI_POLL_IDLE_MS = 16
 _UI_IDLE_BACKOFF_TICKS = 10
-_STARTUP_TRIM_DELAY_MS = 3000
-_POST_SCAN_TRIM_DELAY_MS = 2000
+_STARTUP_TRIM_DELAY_MS = 15_000
+_POST_SCAN_TRIM_DELAY_MS = 45_000
 
 
 def _format_hotkey_label(spec: str) -> str:
@@ -508,11 +508,13 @@ class ScreenQRApp:
         region: BoundingBox | None = None,
         deep: bool = False,
         cursor_pos: Point | None = None,
+        fast_only: bool | None = None,
     ) -> ScanResult:
         """Capture the full virtual desktop (or a region) and decode all QR codes."""
         enable_dpi_awareness()
         t0 = time.perf_counter()
         cursor = cursor_pos if cursor_pos is not None else get_cursor_position()
+        use_fast = (not deep) if fast_only is None else bool(fast_only)
 
         frame: CaptureFrame | None = None
         try:
@@ -530,6 +532,7 @@ class ScreenQRApp:
                 frame,
                 cursor_pos=cursor,
                 deep=deep,
+                fast_only=use_fast,
             )
         finally:
             _release_frame_buffer(frame)
@@ -883,7 +886,17 @@ class ScreenQRApp:
             elif cmd == "TEST_QR":
                 root.after(120, self.show_test_qr_window)
 
-        # Trim startup working set 3 seconds after tray initialization
+        # Pre-warm HUD & laser overlay 350ms after startup so first hotkey press is instant
+        def _prewarm_ui() -> None:
+            try:
+                self._get_overlay()
+                self._get_hud()
+            except Exception:
+                pass
+
+        root.after(350, _prewarm_ui)
+
+        # Trim startup working set once truly idle (15s after tray initialization)
         self._schedule_memory_trim(delay_ms=_STARTUP_TRIM_DELAY_MS)
 
         root.after(_UI_POLL_ACTIVE_MS, self._drain_ui_queue)
