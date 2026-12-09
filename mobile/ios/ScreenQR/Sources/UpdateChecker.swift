@@ -108,7 +108,7 @@ public final class UpdateChecker: ObservableObject {
         self.session = session
     }
 
-    public static func bundleAppVersion() -> String {
+    public nonisolated static func bundleAppVersion() -> String {
         if let raw = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
            !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return raw.trimmingCharacters(in: .whitespacesAndNewlines)
