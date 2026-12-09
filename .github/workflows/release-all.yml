@@ -1,0 +1,541 @@
+name: ScreenQR Cross-OS Release & OTA Pipeline
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish / update GitHub Release and version.json"
+        required: false
+        default: true
+        type: boolean
+      deploy_pages:
+        description: "Deploy PWA + version.json + iOS guide to GitHub Pages"
+        required: false
+        default: true
+        type: boolean
+      release_notes:
+        description: "Optional release notes summary for version.json"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "screenqr-release-pipeline"
+  cancel-in-progress: false
+
+jobs:
+  test-desktop:
+    name: Test Desktop (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Linux Tk & X11 test libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk xclip xvfb
+
+      - name: Install ScreenQR with dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "./desktop[dev]"
+
+      - name: Run unit and integration tests
+        run: |
+          python -m pytest -v
+
+      - name: Run CLI self-test and version check
+        run: |
+          python -m screenqr --version
+          python -m screenqr --self-test
+          python -m py_compile scripts/generate_version_manifest.py installers/windows/build_exe.py
+          python -c "import json; d = json.load(open('design/tokens.json', encoding='utf-8')); assert d['meta']['version']"
+
+  build-windows:
+    name: Build Windows Standalone EXE
+    runs-on: windows-latest
+    if: github.event_name == 'push' || inputs.publish_release != false
+    needs: test-desktop
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "./desktop[dev]"
+
+      - name: Build standalone dist/ScreenQR.exe
+        shell: pwsh
+        run: |
+          python installers/windows/build_exe.py --mode onefile
+
+      - name: Smoke-test standalone EXE & dry-run installer
+        shell: pwsh
+        run: |
+          python -c "import subprocess; subprocess.run([r'dist\ScreenQR.exe', '--version', '--self-test'], check=True)"
+          powershell -NoProfile -ExecutionPolicy Bypass -File installers/windows/install.ps1 -DryRun -NoStart
+
+      - name: Package Windows release zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path release-win -Force | Out-Null
+          Copy-Item dist\ScreenQR.exe release-win\
+          Copy-Item installers\windows\Install-ScreenQR.bat release-win\
+          Copy-Item installers\windows\install.ps1 release-win\
+          Copy-Item installers\windows\uninstall.ps1 release-win\
+          Copy-Item README.md release-win\
+          Compress-Archive -Path release-win\* -DestinationPath ScreenQR-windows-x64.zip -Force
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenqr-windows-x64
+          path: |
+            dist/ScreenQR.exe
+            ScreenQR-windows-x64.zip
+
+  build-macos:
+    name: Build macOS App Bundle & DMG
+    runs-on: macos-latest
+    if: github.event_name == 'push' || inputs.publish_release != false
+    needs: test-desktop
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "./desktop[dev]"
+
+      - name: Build macOS bundle with PyInstaller
+        run: |
+          python installers/windows/build_exe.py --mode onedir --no-smoke-test
+
+      - name: Package macOS DMG and ZIP
+        run: |
+          mkdir -p release-macos/ScreenQR
+          cp -R dist/ScreenQR release-macos/ScreenQR/runtime
+          cp installers/macos/install.sh release-macos/ScreenQR/
+          cp installers/macos/uninstall.sh release-macos/ScreenQR/
+          cp installers/macos/com.screenqr.agent.plist.tpl release-macos/ScreenQR/
+          cp README.md release-macos/ScreenQR/
+          chmod +x release-macos/ScreenQR/install.sh release-macos/ScreenQR/uninstall.sh
+          (cd release-macos && zip -r ../ScreenQR-macos-universal.zip ScreenQR)
+          hdiutil create -volname "ScreenQR" -srcfolder release-macos/ScreenQR -ov -format UDZO ScreenQR-macos.dmg
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenqr-macos
+          path: |
+            ScreenQR-macos.dmg
+            ScreenQR-macos-universal.zip
+
+  build-linux:
+    name: Build Linux Tarball & AppImage
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || inputs.publish_release != false
+    needs: test-desktop
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk libfuse2 file
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "./desktop[dev]"
+
+      - name: Build Linux standalone bundle
+        run: |
+          python installers/windows/build_exe.py --mode onedir
+
+      - name: Package Linux tarball
+        run: |
+          mkdir -p release-linux/screenqr
+          cp -R dist/ScreenQR release-linux/screenqr/runtime
+          cp installers/linux/install.sh release-linux/screenqr/
+          cp installers/linux/uninstall.sh release-linux/screenqr/
+          cp installers/linux/screenqr.service.tpl release-linux/screenqr/
+          cp installers/linux/screenqr.desktop.tpl release-linux/screenqr/
+          cp README.md release-linux/screenqr/
+          chmod +x release-linux/screenqr/install.sh release-linux/screenqr/uninstall.sh
+          tar -czf ScreenQR-linux-x64.tar.gz -C release-linux screenqr
+
+      - name: Assemble Linux AppImage
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/usr/share/icons/hicolor/256x256/apps
+          cp -R dist/ScreenQR/* AppDir/usr/bin/
+          cp installers/windows/screenqr.png AppDir/screenqr.png
+          cp installers/windows/screenqr.png AppDir/usr/share/icons/hicolor/256x256/apps/screenqr.png
+          sed -e 's|__SCREENQR_BIN__|ScreenQR|g' -e 's|__SCREENQR_ICON__|screenqr|g' \
+            installers/linux/screenqr.desktop.tpl > AppDir/screenqr.desktop
+          cat > AppDir/AppRun <<'EOF'
+          #!/usr/bin/env bash
+          HERE="$(dirname "$(readlink -f "${0}")")"
+          exec "${HERE}/usr/bin/ScreenQR" "$@"
+          EOF
+          chmod +x AppDir/AppRun
+          curl -fsSL -o appimagetool.AppImage \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x appimagetool.AppImage
+          ARCH=x86_64 ./appimagetool.AppImage --appimage-extract-and-run AppDir ScreenQR-linux-x64.AppImage
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenqr-linux-x64
+          path: |
+            ScreenQR-linux-x64.tar.gz
+            ScreenQR-linux-x64.AppImage
+
+  build-android:
+    name: Build Android Native APK
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || inputs.publish_release != false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Run Android unit tests and build APK
+        working-directory: mobile/android
+        run: |
+          gradle testDebugUnitTest assembleDebug
+
+      - name: Stage canonical ScreenQR-android.apk
+        run: |
+          APK_SRC="$(find mobile/android/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)"
+          test -n "${APK_SRC}"
+          cp "${APK_SRC}" ScreenQR-android.apk
+          ls -lh ScreenQR-android.apk
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenqr-android-apk
+          path: ScreenQR-android.apk
+
+  build-ios:
+    name: Build iOS Native IPA & Sign Apple Shortcut
+    runs-on: macos-latest
+    if: github.event_name == 'push' || inputs.publish_release != false
+    continue-on-error: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Sign Apple Shortcut for 1-tap iOS import
+        run: |
+          mkdir -p ios-out
+          if command -v shortcuts >/dev/null 2>&1; then
+            shortcuts sign --mode anyone \
+              --input mobile/ios/shortcut/ScreenQR-BackTap.shortcut \
+              --output ios-out/ScreenQR-BackTap.shortcut || \
+              cp mobile/ios/shortcut/ScreenQR-BackTap.shortcut ios-out/ScreenQR-BackTap.shortcut
+          else
+            cp mobile/ios/shortcut/ScreenQR-BackTap.shortcut ios-out/ScreenQR-BackTap.shortcut
+          fi
+
+      - name: Install XcodeGen and build unsigned ScreenQR-ios.ipa
+        run: |
+          brew install xcodegen
+          cd mobile/ios/ScreenQR
+          xcodegen generate
+          xcodebuild -project ScreenQR.xcodeproj -scheme ScreenQR -configuration Release \
+            -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          APP_PATH="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name 'ScreenQR.app' | head -n 1)"
+          test -d "${APP_PATH}"
+          mkdir -p Payload
+          cp -R "${APP_PATH}" Payload/
+          zip -qry ../../../ios-out/ScreenQR-ios.ipa Payload
+          ls -lh ../../../ios-out/ScreenQR-ios.ipa
+
+      - name: Upload iOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenqr-ios
+          path: ios-out/*
+
+  publish-release:
+    name: Publish GitHub Release & OTA Manifest
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || inputs.publish_release != false
+    needs: [build-windows, build-macos, build-linux, build-android, build-ios]
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Resolve release version and tag
+        id: meta
+        env:
+          INPUT_RELEASE_NOTES: ${{ inputs.release_notes || '' }}
+          COMMIT_MSG: ${{ github.event.head_commit.message || '' }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          init_text = Path("desktop/screenqr/__init__.py").read_text(encoding="utf-8")
+          match = re.search(r'__version__\s*=\s*["\']([^"\']+)["\']', init_text)
+          if not match:
+              raise SystemExit("Could not parse __version__ from desktop/screenqr/__init__.py")
+
+          pkg_version = match.group(1).strip()
+          ref_type = os.environ.get("GITHUB_REF_TYPE", "")
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+
+          if ref_type == "tag" and ref_name.startswith("v"):
+              tag = ref_name
+              version = ref_name[1:]
+          else:
+              version = pkg_version
+              tag = f"v{version}"
+
+          raw_notes = os.environ.get("INPUT_RELEASE_NOTES", "").strip()
+          if not raw_notes:
+              commit_first_line = os.environ.get("COMMIT_MSG", "").splitlines()[0].strip() if os.environ.get("COMMIT_MSG", "").strip() else ""
+              raw_notes = commit_first_line or f"ScreenQR v{version} Quiet Glass cross-OS release with low-RAM runtime, always-on persistence, and OTA auto-updates."
+          release_notes = " ".join(raw_notes.split())
+
+          out_path = Path(os.environ["GITHUB_OUTPUT"])
+          with out_path.open("a", encoding="utf-8") as fh:
+              fh.write(f"version={version}\n")
+              fh.write(f"tag={tag}\n")
+              fh.write(f"release_notes={release_notes}\n")
+
+          print(f"Resolved ScreenQR release: version={version}, tag={tag}")
+          print(f"Release notes: {release_notes}")
+          PY
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Stage iOS Shortcut and verify release assets
+        run: |
+          if [ ! -s release-artifacts/ScreenQR-BackTap.shortcut ]; then
+            cp mobile/ios/shortcut/ScreenQR-BackTap.shortcut release-artifacts/ScreenQR-BackTap.shortcut
+          fi
+          ls -lh release-artifacts/
+          for asset in \
+            ScreenQR.exe \
+            ScreenQR-windows-x64.zip \
+            ScreenQR-macos-universal.zip \
+            ScreenQR-linux-x64.tar.gz \
+            ScreenQR-android.apk \
+            ScreenQR-BackTap.shortcut; do
+            test -s "release-artifacts/${asset}"
+          done
+
+      - name: Generate version.json and SHA256SUMS.txt
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_REPO: ${{ github.repository }}
+          RELEASE_NOTES: ${{ steps.meta.outputs.release_notes }}
+        run: |
+          python scripts/generate_version_manifest.py \
+            --version "${RELEASE_VERSION}" \
+            --tag "${RELEASE_TAG}" \
+            --repo "${RELEASE_REPO}" \
+            --release-notes "${RELEASE_NOTES}" \
+            --assets-dir release-artifacts \
+            --output release-artifacts/version.json \
+            --sha256sums-output release-artifacts/SHA256SUMS.txt
+          cat release-artifacts/version.json
+          echo "--- SHA256SUMS.txt ---"
+          cat release-artifacts/SHA256SUMS.txt
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          data = json.loads(Path("release-artifacts/version.json").read_text(encoding="utf-8"))
+          assert data["schema_version"] == 1, f"Unexpected schema_version: {data.get('schema_version')}"
+          assets = data.get("assets", {})
+          for key in ("windows_exe", "windows_zip", "macos_zip", "linux_tar", "android_apk", "ios_shortcut"):
+              assert key in assets, f"Missing manifest asset key: {key}"
+              sha = assets[key].get("sha256", "")
+              assert len(sha) == 64, f"Invalid SHA-256 for {key}: {sha!r}"
+          print(f"Validated version.json ({data['tag']}) with {len(assets)} hashed assets.")
+          PY
+
+      - name: Upload version.json artifact for GitHub Pages
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenqr-version-manifest
+          path: release-artifacts/version.json
+
+      - name: Publish or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ScreenQR ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          generate_release_notes: true
+          body: |
+            ## ScreenQR ${{ steps.meta.outputs.tag }} — Quiet Glass Cross-OS Release & OTA Update
+
+            - **Live Offline PWA (any phone / browser):** https://rozetkaaaa.github.io/ScreenQR/
+            - **iOS Back-Tap Shortcut & Setup Guide:** https://rozetkaaaa.github.io/ScreenQR/ios/INSTALL_IOS.html
+            - **Canonical OTA Manifest (`version.json`):** https://rozetkaaaa.github.io/ScreenQR/version.json
+            - **Design System Spec:** `DESIGN_SYSTEM.md` & `design/tokens.json`
+            - **Integrity Verification:** Every release asset is verified against `SHA256SUMS.txt` and `version.json`.
+          files: release-artifacts/*
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  deploy-pages:
+    name: Deploy GitHub Pages (PWA + version.json + iOS)
+    runs-on: ubuntu-latest
+    needs: [test-desktop, publish-release]
+    if: always() && needs.test-desktop.result == 'success' && (needs.publish-release.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == false)) && (github.event_name == 'push' || inputs.deploy_pages != false)
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download version.json from release job
+        if: needs.publish-release.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: screenqr-version-manifest
+          path: manifest-artifact
+
+      - name: Validate PWA manifest and scripts
+        run: |
+          node --check mobile/pwa/app.js
+          node --check mobile/pwa/sw.js
+          python3 -c 'import json; json.load(open("mobile/pwa/manifest.json", encoding="utf-8"))'
+
+      - name: Assemble GitHub Pages site bundle
+        env:
+          RELEASE_REPO: ${{ github.repository }}
+        run: |
+          rm -rf pages-site
+          mkdir -p pages-site/ios
+          cp -R mobile/pwa/. pages-site/
+          touch pages-site/.nojekyll
+
+          cp mobile/ios/shortcut/INSTALL_IOS.html pages-site/ios/INSTALL_IOS.html
+          cp mobile/ios/shortcut/INSTALL_IOS.html pages-site/ios/index.html
+          cp mobile/ios/shortcut/ScreenQR-BackTap.shortcut pages-site/ios/ScreenQR-BackTap.shortcut
+
+          if [ -f manifest-artifact/version.json ]; then
+            cp manifest-artifact/version.json pages-site/version.json
+          else
+            echo "publish-release was skipped; resolving fallback version.json..."
+            if ! curl -fsSL "https://rozetkaaaa.github.io/ScreenQR/version.json" -o pages-site/version.json; then
+              mkdir -p fallback-assets
+              cp mobile/ios/shortcut/ScreenQR-BackTap.shortcut fallback-assets/ScreenQR-BackTap.shortcut
+              VER="$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+          text = Path("desktop/screenqr/__init__.py").read_text(encoding="utf-8")
+          print(re.search(r'__version__\s*=\s*["\']([^"\']+)["\']', text).group(1))
+          PY
+              )"
+              python scripts/generate_version_manifest.py \
+                --version "${VER}" \
+                --tag "v${VER}" \
+                --repo "${RELEASE_REPO}" \
+                --release-notes "GitHub Pages PWA & iOS portal deployment." \
+                --assets-dir fallback-assets \
+                --output pages-site/version.json \
+                --sha256sums-output fallback-assets/SHA256SUMS.txt
+            fi
+          fi
+
+          test -s pages-site/index.html
+          test -s pages-site/styles.css
+          test -s pages-site/sw.js
+          test -s pages-site/manifest.json
+          test -s pages-site/version.json
+          test -s pages-site/ios/INSTALL_IOS.html
+          test -s pages-site/ios/index.html
+          test -s pages-site/ios/ScreenQR-BackTap.shortcut
+          python3 -c 'import json; d = json.load(open("pages-site/version.json", encoding="utf-8")); assert d["schema_version"] == 1; print("Pages version.json OK:", d["tag"])'
+          ls -la pages-site pages-site/ios
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages-site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
