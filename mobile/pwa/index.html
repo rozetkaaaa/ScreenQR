@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0F17">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="ScreenQR — мгновенное 100% офлайн-сканирование QR-кодов со скриншотов, буфера обмена, экрана и камеры без загрузки на сервер.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ScreenQR">
+  <title>ScreenQR — Сканер QR с экрана</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="vendor/jsqr.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <!-- Ambient radial glow layer -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb orb-emerald"></div>
+    <div class="ambient-orb orb-cyan"></div>
+  </div>
+
+  <!-- Full-window drag-and-drop overlay -->
+  <div id="window-drop-overlay" class="window-drop-overlay" hidden aria-hidden="true">
+    <div class="window-drop-card">
+      <div class="drop-laser-ring">
+        <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 9V6a2 2 0 0 1 2-2h3"/>
+          <path d="M15 4h3a2 2 0 0 1 2 2v3"/>
+          <path d="M20 15v3a2 2 0 0 1-2 2h-3"/>
+          <path d="M9 20H6a2 2 0 0 1-2-2v-3"/>
+          <line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+      </div>
+      <p class="window-drop-title" data-i18n="drop_release">Отпустите скриншот для сканирования</p>
+      <p class="window-drop-sub" data-i18n="privacy_short">Обработка 100% на устройстве</p>
+    </div>
+  </div>
+
+  <!-- Top Sticky Glass App Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img src="icons/icon.svg" alt="ScreenQR" class="brand-icon" width="32" height="32">
+        <div class="brand-text">
+          <span class="brand-name">ScreenQR</span>
+          <button id="version-pill" class="status-pill status-version" type="button" aria-label="Версия и обновления">v1.1.0</button>
+          <span id="offline-pill" class="status-pill status-local" data-i18n="badge_local">100% локально</span>
+        </div>
+        <span id="pc-status-pill" class="status-pill status-pc" hidden>
+          <span class="pulse-dot"></span>
+          <span data-i18n="badge_pc_linked">ПК подключён</span>
+        </span>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-install-pwa" class="icon-pill-btn accent-pill" type="button" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v12"/>
+            <path d="m7 10 5 5 5-5"/>
+            <path d="M5 21h14"/>
+          </svg>
+          <span data-i18n="btn_install">Установить</span>
+        </button>
+
+        <button id="btn-open-guide" class="icon-pill-btn" type="button" aria-label="Инструкция iOS и Android">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="2" width="12" height="20" rx="2.5"/>
+            <line x1="12" y1="18" x2="12.01" y2="18"/>
+          </svg>
+          <span class="hide-xs" data-i18n="btn_guide">iOS / Android</span>
+        </button>
+
+        <button id="btn-open-history" class="icon-pill-btn" type="button" aria-label="История сканирований">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <polyline points="12 7 12 12 15.5 14"/>
+          </svg>
+          <span class="hide-xs" data-i18n="btn_history">История</span>
+          <span id="history-count" class="count-badge" hidden>0</span>
+        </button>
+
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button id="btn-lang-ru" class="lang-btn active" type="button" data-lang="ru">RU</button>
+          <button id="btn-lang-en" class="lang-btn" type="button" data-lang="en">EN</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Scanning progress bar -->
+  <div id="scanning-bar" class="scanning-bar" hidden aria-hidden="true">
+    <div class="scanning-bar-fill"></div>
+  </div>
+
+  <main class="container">
+    <!-- Zero-Scroll Hero Action Deck -->
+    <section class="hero-deck" aria-label="Сканер QR">
+      <div class="hero-head">
+        <h1 class="hero-title" data-i18n="hero_title">QR с экрана — за долю секунды</h1>
+        <p class="hero-sub" data-i18n="hero_sub">Скриншоты, буфер обмена, Share Sheet, захват экрана и камера. Без отправки на сервер.</p>
+      </div>
+
+      <input id="file-input" type="file" accept="image/*" hidden>
+
+      <div class="action-grid">
+        <button id="btn-pick-file" class="action-tile tile-primary" type="button">
+          <span class="tile-icon">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="3"/>
+              <circle cx="8.5" cy="8.5" r="1.5"/>
+              <path d="m21 15-4.5-4.5a2 2 0 0 0-2.83 0L6 18"/>
+            </svg>
+          </span>
+          <span class="tile-body">
+            <span class="tile-title" data-i18n="action_pick_file">Выбрать скриншот / фото</span>
+            <span class="tile-hint" data-i18n="action_pick_file_hint">PNG, JPG, WebP из галереи</span>
+          </span>
+        </button>
+
+        <button id="btn-paste" class="action-tile" type="button">
+          <span class="tile-icon icon-cyan">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="8" y="2" width="8" height="4" rx="1"/>
+              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+              <path d="M9 12h6"/>
+              <path d="M9 16h4"/>
+            </svg>
+          </span>
+          <span class="tile-body">
+            <span class="tile-title" data-i18n="action_paste">Вставить из буфера (Ctrl+V)</span>
+            <span class="tile-hint" data-i18n="action_paste_hint">Мгновенно из буфера обмена</span>
+          </span>
+        </button>
+
+        <button id="btn-screen-capture" class="action-tile" type="button">
+          <span class="tile-icon icon-emerald">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="3" width="20" height="14" rx="2.5"/>
+              <line x1="8" y1="21" x2="16" y2="21"/>
+              <line x1="12" y1="17" x2="12" y2="21"/>
+              <path d="M7 10h10"/>
+            </svg>
+          </span>
+          <span class="tile-body">
+            <span class="tile-title" data-i18n="action_screen">Захват экрана</span>
+            <span id="screen-capture-sub" class="tile-hint" data-i18n="action_screen_hint">Окно или вкладка в реальном времени</span>
+          </span>
+        </button>
+
+        <button id="btn-camera" class="action-tile" type="button">
+          <span class="tile-icon icon-violet">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/>
+              <circle cx="12" cy="13" r="3.2"/>
+            </svg>
+          </span>
+          <span class="tile-body">
+            <span class="tile-title" data-i18n="action_camera">Камера</span>
+            <span class="tile-hint" data-i18n="action_camera_hint">Живой автофокус и мульти-QR</span>
+          </span>
+        </button>
+      </div>
+
+      <!-- Compact Drag & Drop + Share Sheet Hint Zone -->
+      <div id="drop-zone" class="drop-zone" role="button" tabindex="0" aria-label="Перетащите скриншот сюда или нажмите для выбора файла">
+        <svg class="drop-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <span class="drop-text" data-i18n="drop_zone_text">Перетащите скриншот сюда, нажмите Ctrl+V или используйте «Поделиться → ScreenQR»</span>
+      </div>
+    </section>
+
+    <!-- Live Camera / Screen Capture Stage -->
+    <section id="live-stage" class="glass-card live-stage" hidden aria-label="Живой сканер">
+      <div class="live-header">
+        <div class="live-header-left">
+          <span class="live-dot"></span>
+          <span id="live-title" class="live-title" data-i18n="live_camera_title">Сканирование с камеры</span>
+        </div>
+        <span id="live-status-pill" class="meta-pill" data-i18n="live_searching">Поиск QR-кода…</span>
+      </div>
+
+      <div class="live-viewport">
+        <video id="live-video" autoplay playsinline muted></video>
+        <div class="viewfinder-overlay" aria-hidden="true">
+          <div class="vf-box">
+            <span class="vf-corner tl"></span>
+            <span class="vf-corner tr"></span>
+            <span class="vf-corner bl"></span>
+            <span class="vf-corner br"></span>
+            <span class="vf-laser"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="live-controls">
+        <button id="btn-live-snap" class="btn btn-primary" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+          <span data-i18n="btn_snap_now">Снять кадр</span>
+        </button>
+
+        <button id="btn-live-torch" class="btn btn-secondary" type="button" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+          </svg>
+          <span data-i18n="btn_torch">Фонарик</span>
+        </button>
+
+        <button id="btn-live-switch" class="btn btn-secondary" type="button" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+            <path d="M16 16h5v5"/>
+          </svg>
+          <span data-i18n="btn_switch_cam">Камера</span>
+        </button>
+
+        <button id="btn-live-stop" class="btn btn-ghost" type="button" data-i18n="btn_close">Закрыть</button>
+      </div>
+    </section>
+
+    <!-- Visual Preview + Smart Action Result Workspace -->
+    <section id="results-section" class="results-section" hidden aria-live="polite">
+      <!-- Multi-QR selector tabs (shown when > 1 QR found) -->
+      <div id="qr-tabs" class="qr-tabs" hidden role="tablist" aria-label="Найденные QR-коды"></div>
+
+      <div class="results-grid">
+        <!-- Left / Top: Visual Canvas Preview with Emerald QR Bounding Boxes -->
+        <div id="preview-card" class="glass-card preview-card">
+          <div class="canvas-stage">
+            <canvas id="preview-canvas" aria-label="Превью скриншота с найденными QR-кодами"></canvas>
+          </div>
+          <div class="preview-footer">
+            <div class="meta-pills">
+              <span id="scan-meta-latency" class="meta-pill meta-emerald">⚡ 0 ms</span>
+              <span id="scan-meta-engine" class="meta-pill">jsQR</span>
+              <span id="scan-meta-dims" class="meta-pill hide-xs">0×0</span>
+            </div>
+            <button id="btn-clear-result" class="btn btn-ghost btn-sm" type="button" data-i18n="btn_clear">Очистить</button>
+          </div>
+        </div>
+
+        <!-- Right / Bottom: Smart Action Card -->
+        <div id="action-card" class="glass-card action-card" hidden>
+          <div class="card-badges">
+            <span id="result-kind-badge" class="kind-badge">URL</span>
+            <span id="result-risk-badge" class="risk-badge risk-safe">Безопасно</span>
+          </div>
+
+          <!-- Security Shield Warning Banner -->
+          <div id="risk-banner" class="risk-banner" hidden role="alert">
+            <div class="risk-banner-head">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <line x1="12" y1="8" x2="12" y2="12"/>
+                <line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+              <span id="risk-banner-title" data-i18n="shield_title">Щит безопасности ScreenQR</span>
+            </div>
+            <ul id="risk-reasons-list" class="risk-reasons"></ul>
+          </div>
+
+          <!-- SBP / Russian Bank Special Strip -->
+          <div id="sbp-strip" class="sbp-strip" hidden>
+            <span class="sbp-mark">СБП</span>
+            <span id="sbp-strip-text" class="sbp-text" data-i18n="sbp_badge_desc">Система быстрых платежей ЦБ РФ</span>
+          </div>
+
+          <div class="result-headline">
+            <h2 id="result-title" class="result-title"></h2>
+            <p id="result-subtitle" class="result-subtitle"></p>
+          </div>
+
+          <!-- Structured Payload Fields (Wi-Fi, ST00012, OTP, vCard, Geo, etc.) -->
+          <div id="payload-fields" class="payload-fields" hidden></div>
+
+          <!-- Raw Data Preview -->
+          <div class="raw-wrap">
+            <div class="raw-head">
+              <span class="raw-label" data-i18n="label_raw">Содержимое QR</span>
+              <button id="btn-toggle-raw-mask" class="link-btn" type="button" hidden data-i18n="btn_reveal">Показать секрет</button>
+            </div>
+            <pre id="raw-payload-box" class="raw-box"></pre>
+          </div>
+
+          <!-- Danger URL explicit unlock confirmation -->
+          <label id="danger-confirm-row" class="danger-confirm" hidden>
+            <input id="danger-confirm-checkbox" type="checkbox">
+            <span data-i18n="danger_confirm_label">Я понимаю риск и хочу разблокировать переход</span>
+          </label>
+
+          <!-- Primary & Secondary Action Buttons -->
+          <div class="card-actions">
+            <button id="btn-primary-action" class="btn btn-primary btn-lg" type="button">
+              <span id="btn-primary-label">Открыть</span>
+            </button>
+
+            <button id="btn-copy" class="btn btn-secondary" type="button">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              <span data-i18n="btn_copy">Копировать</span>
+            </button>
+
+            <button id="btn-send-pc" class="btn btn-cyan" type="button" hidden>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="3" width="20" height="14" rx="2"/>
+                <path d="M8 21h8"/>
+                <path d="M12 17v4"/>
+              </svg>
+              <span data-i18n="btn_send_pc">Отправить на ПК</span>
+            </button>
+
+            <button id="btn-web-share" class="btn btn-ghost" type="button" hidden>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="18" cy="5" r="3"/>
+                <circle cx="6" cy="12" r="3"/>
+                <circle cx="18" cy="19" r="3"/>
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+              </svg>
+              <span data-i18n="btn_share">Поделиться</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Empty / No-QR Found Card -->
+        <div id="empty-state" class="glass-card empty-state" hidden>
+          <div class="empty-icon">
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              <line x1="8" y1="11" x2="14" y2="11"/>
+            </svg>
+          </div>
+          <h3 id="empty-title" class="empty-title" data-i18n="empty_qr_title">QR-код не найден</h3>
+          <p id="empty-desc" class="empty-desc" data-i18n="empty_qr_desc">Попробуйте обрезать скриншот ближе к коду, увеличить резкость или выбрать другое изображение.</p>
+          <button id="btn-retry-pick" class="btn btn-primary" type="button" data-i18n="btn_try_another">Выбрать другой скриншот</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Compact Privacy Footer -->
+    <footer class="app-footer">
+      <span data-i18n="footer_privacy">Все вычисления выполняются локально в браузере (BarcodeDetector + jsQR). Работает без интернета.</span>
+      <span class="footer-sep" aria-hidden="true">•</span>
+      <button id="btn-footer-updates" class="footer-link-btn" type="button" data-i18n="footer_updates">Обновления и загрузки (v1.1.0)</button>
+    </footer>
+  </main>
+
+  <!-- Local History Slide-Over Drawer -->
+  <div id="history-backdrop" class="drawer-backdrop" hidden></div>
+  <aside id="history-drawer" class="drawer" hidden aria-label="История сканирований">
+    <div class="drawer-header">
+      <h2 class="drawer-title" data-i18n="history_title">История сканирований</h2>
+      <button id="btn-close-history" class="close-btn" type="button" aria-label="Закрыть">&times;</button>
+    </div>
+
+    <div class="drawer-toolbar">
+      <input id="history-search" class="search-input" type="search" data-i18n-placeholder="history_search_ph" placeholder="Поиск по истории…">
+      <button id="btn-clear-history" class="btn btn-ghost btn-sm" type="button" data-i18n="btn_clear_unpinned">Очистить</button>
+    </div>
+
+    <div id="history-list" class="history-list"></div>
+    <p id="history-empty" class="drawer-empty" data-i18n="history_empty">История пуста. Секретные 2FA/OTP коды не сохраняются ради приватности.</p>
+  </aside>
+
+  <!-- Built-in iOS Back-Tap / Android Install Guide Modal -->
+  <div id="guide-backdrop" class="modal-backdrop" hidden></div>
+  <div id="guide-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-header">
+      <h2 id="guide-modal-title" class="modal-title" data-i18n="guide_title">Мгновенный запуск на телефоне и ПК</h2>
+      <button id="btn-close-guide" class="close-btn" type="button" aria-label="Закрыть">&times;</button>
+    </div>
+
+    <div class="guide-tabs" role="tablist">
+      <button class="guide-tab active" type="button" data-guide-tab="android">Android</button>
+      <button class="guide-tab" type="button" data-guide-tab="ios">iOS / iPadOS</button>
+      <button class="guide-tab" type="button" data-guide-tab="desktop" data-i18n="tab_desktop">ПК / ChromeOS</button>
+    </div>
+
+    <div class="modal-body">
+      <!-- Android Guide -->
+      <div id="guide-panel-android" class="guide-panel">
+        <ol class="guide-steps">
+          <li>
+            <strong data-i18n="guide_and_1_t">Установите ScreenQR как приложение (PWA)</strong>
+            <p data-i18n="guide_and_1_d">В Chrome нажмите меню ⋮ → «Установить приложение» (или кнопку ниже). ScreenQR заработает полностью офлайн.</p>
+          </li>
+          <li>
+            <strong data-i18n="guide_and_2_t">Сканируйте любой скриншот через «Поделиться»</strong>
+            <p data-i18n="guide_and_2_d">Сделайте скриншот экрана → нажмите «Поделиться» → выберите <b>ScreenQR</b>. Приложение мгновенно откроется и расшифрует все QR-коды на снимке без интернета!</p>
+          </li>
+          <li>
+            <strong data-i18n="guide_and_3_t">Хотите сканировать вообще без скриншотов?</strong>
+            <p data-i18n="guide_and_3_d">Нативное Android-приложение ScreenQR добавляет плитку в шторку быстрых настроек и скан по кнопкам громкости — работает в один тап поверх любых приложений.</p>
+          </li>
+        </ol>
+        <button id="btn-guide-install-pwa" class="btn btn-primary" type="button" hidden data-i18n="btn_install_now">Установить ScreenQR сейчас</button>
+      </div>
+
+      <!-- iOS Guide -->
+      <div id="guide-panel-ios" class="guide-panel" hidden>
+        <ol class="guide-steps">
+          <li>
+            <strong data-i18n="guide_ios_1_t">Добавьте на экран «Домой» в Safari</strong>
+            <p data-i18n="guide_ios_1_d">Нажмите «Поделиться» (квадрат со стрелкой вверх) → «На экран «Домой»» → «Добавить». Приложение будет работать 100% офлайн.</p>
+          </li>
+          <li>
+            <strong data-i18n="guide_ios_2_t">Двойной стук по задней крышке (Back Tap)</strong>
+            <p data-i18n="guide_ios_2_d">Установите быструю команду <code>ScreenQR-BackTap.shortcut</code>, затем откройте: <b>Настройки → Универсальный доступ → Касание → Касание задней панели → Двойное касание → ScreenQR</b>. Работает навсегда, даже после перезагрузки iPhone!</p>
+          </li>
+          <li>
+            <strong data-i18n="guide_ios_3_t">Кнопка действия (iPhone 15 Pro / 16+) и Пункт управления</strong>
+            <p data-i18n="guide_ios_3_d">Назначьте быструю команду ScreenQR на кнопку действия или добавьте плитку в Пункт управления iOS 18 для сканирования экрана за 0.4 секунды.</p>
+          </li>
+        </ol>
+      </div>
+
+      <!-- Desktop / Chromebook Guide -->
+      <div id="guide-panel-desktop" class="guide-panel" hidden>
+        <ol class="guide-steps">
+          <li>
+            <strong data-i18n="guide_desk_1_t">Молниеносная вставка (Ctrl+V / Cmd+V)</strong>
+            <p data-i18n="guide_desk_1_d">Сделайте снимок области экрана в буфер обмена и просто нажмите <code>Ctrl+V</code> (или <code>⌘V</code>) в любом месте этого окна.</p>
+          </li>
+          <li>
+            <strong data-i18n="guide_desk_2_t">Прямой захват окна или экрана</strong>
+            <p data-i18n="guide_desk_2_d">Нажмите «Захват экрана» — выберите нужное окно, и ScreenQR автоматически найдёт QR-код в реальном времени.</p>
+          </li>
+          <li>
+            <strong data-i18n="guide_desk_3_t">Связка с десктопным ScreenQR</strong>
+            <p data-i18n="guide_desk_3_d">Если PWA открыт через CompanionServer с вашего ПК, появится кнопка «Отправить на ПК» для мгновенной передачи QR в буфер обмена компьютера.</p>
+          </li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- OTA Release Notes & Downloads Modal -->
+  <div id="release-backdrop" class="modal-backdrop" hidden></div>
+  <div id="release-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="release-modal-title">
+    <div class="modal-header">
+      <h2 id="release-modal-title" class="modal-title" data-i18n="release_modal_title">ScreenQR v1.1.0 — Обновления и загрузки</h2>
+      <button id="btn-close-release" class="close-btn" type="button" aria-label="Закрыть">&times;</button>
+    </div>
+
+    <div class="modal-body release-modal-body">
+      <div class="release-status-row">
+        <div class="release-ver-stack">
+          <span id="release-current-pill" class="meta-pill meta-emerald">v1.1.0</span>
+          <span id="release-remote-status" class="release-status-text" data-i18n="update_status_idle">Проверка обновлений…</span>
+        </div>
+        <button id="btn-check-updates-now" class="btn btn-secondary btn-sm" type="button" data-i18n="btn_check_updates">Проверить</button>
+      </div>
+
+      <div id="release-notes-wrap" class="release-notes-wrap" hidden>
+        <div class="raw-label" data-i18n="release_notes_label">Что нового</div>
+        <p id="release-notes-text" class="release-notes-text"></p>
+      </div>
+
+      <div class="release-downloads-wrap">
+        <div class="raw-label" data-i18n="release_downloads_label">Приложения для всех устройств</div>
+        <div id="release-downloads-list" class="release-downloads-grid"></div>
+      </div>
+
+      <div class="release-modal-footer">
+        <a id="link-github-releases" class="btn btn-ghost btn-sm" href="https://github.com/rozetkaaaa/ScreenQR/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="btn_open_releases">Все релизы на GitHub</a>
+        <button id="btn-release-apply-update" class="btn btn-primary btn-sm" type="button" hidden data-i18n="btn_update_now">Обновить сейчас</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sleek Dark-Glass OTA Update Toast Banner -->
+  <div id="update-banner" class="update-banner" hidden role="status" aria-live="polite">
+    <div class="update-banner-main">
+      <span class="update-banner-dot" aria-hidden="true"></span>
+      <div class="update-banner-copy">
+        <span id="update-banner-text" class="update-banner-text" data-i18n="update_banner_text">Доступна новая версия ScreenQR — Обновить</span>
+        <span id="update-banner-notes" class="update-banner-notes" hidden></span>
+      </div>
+    </div>
+    <div class="update-banner-actions">
+      <button id="btn-update-reload" class="btn btn-primary btn-sm update-banner-cta" type="button" data-i18n="btn_update_reload">Обновить</button>
+      <button id="btn-update-details" class="btn btn-ghost btn-sm" type="button" hidden data-i18n="btn_update_details">Подробнее</button>
+      <button id="btn-update-dismiss" class="update-banner-close" type="button" aria-label="Скрыть">&times;</button>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

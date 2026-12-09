@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ScreenQR</string>
+    <string name="app_tagline">Мгновенный сканер QR-кодов прямо с экрана</string>
+
+    <!-- Quick Settings Tile & Share Sheet -->
+    <string name="qs_tile_label">Сканировать QR</string>
+    <string name="qs_tile_subtitle_instant">Мгновенно</string>
+    <string name="qs_tile_subtitle_fallback">Нажмите для скана</string>
+    <string name="share_receiver_label">Сканировать QR в ScreenQR</string>
+
+    <!-- Accessibility Service -->
+    <string name="accessibility_service_label">ScreenQR — мгновенный скан экрана</string>
+    <string name="accessibility_service_description">Позволяет ScreenQR мгновенно (&lt;120 мс, без всплывающих подтверждений) считывать QR-код с экрана ТОЛЬКО по вашей команде: через плитку в шторке или нажатие Громкость+ и Громкость- вместе. Сервис не читает текст приложений и пароли и автоматически восстанавливается после перезагрузки телефона.</string>
+
+    <!-- Main Dashboard & Onboarding -->
+    <string name="status_ready">Мгновенный скан активен</string>
+    <string name="status_setup_needed">Рекомендуется быстрая настройка</string>
+    <string name="reboot_safe_note">Автозапуск после каждой перезагрузки</string>
+
+    <string name="step_tile_title">1. Плитка в шторке уведомлений</string>
+    <string name="step_tile_desc">Добавьте плитку «Сканировать QR» в быстрые настройки для сканирования в 1 касание поверх любого приложения.</string>
+    <string name="btn_add_quick_tile">Добавить плитку</string>
+    <string name="tile_added_success">Плитка добавлена в шторку!</string>
+    <string name="tile_already_added">Плитка уже добавлена в шторку.</string>
+    <string name="tile_add_manual_hint">Откройте шторку быстрых настроек, нажмите значок редактирования (карандаш) и перетащите плитку «Сканировать QR» вверх.</string>
+
+    <string name="step_accessibility_title">2. Мгновенный захват без окон</string>
+    <string name="step_accessibility_desc">Включите спецвозможность ScreenQR (Android 11+) для сканирования экрана за &lt;120 мс без подтверждений и запуска кнопками Громкость+ и Громкость-.</string>
+    <string name="step_accessibility_legacy_desc">На Android 7–10 используется системный захват экрана из плитки в шторке или кнопка «Поделиться» на любом скриншоте.</string>
+    <string name="btn_enable_accessibility">Открыть спецвозможности</string>
+    <string name="btn_manage_accessibility">Управление сервисом</string>
+    <string name="badge_enabled">АКТИВЕН</string>
+    <string name="badge_disabled">ВЫКЛЮЧЕН</string>
+    <string name="badge_fallback">РЕЖИМ ANDROID 7–10</string>
+
+    <!-- Settings & Triggers -->
+    <string name="section_triggers_title">Триггеры и поведение</string>
+    <string name="toggle_volume_chord_title">Громкость+ и Громкость- вместе</string>
+    <string name="toggle_volume_chord_desc">Одновременное нажатие обеих кнопок громкости мгновенно сканирует экран</string>
+    <string name="toggle_auto_copy_title">Автокопирование результата</string>
+    <string name="toggle_auto_copy_desc">Копирует распознанный QR в буфер обмена (кроме секретов 2FA)</string>
+    <string name="toggle_haptics_title">Виброотклик</string>
+    <string name="toggle_haptics_desc">Короткий тактильный отклик при распознавании QR-кода</string>
+    <string name="toggle_save_history_title">Сохранять историю сканов</string>
+    <string name="toggle_save_history_desc">Локальный журнал сканирований (коды 2FA/OTP не сохраняются)</string>
+
+    <!-- Test QR & Quick Actions -->
+    <string name="btn_test_qr">Тестовый QR на экране</string>
+    <string name="btn_scan_now">Сканировать экран сейчас</string>
+    <string name="test_qr_dialog_title">Тестовый QR-код на экране</string>
+    <string name="test_qr_dialog_desc">Нажмите Громкость+ и Громкость- вместе или плитку «Сканировать QR» в шторке — либо проверьте декодер прямо сейчас.</string>
+    <string name="btn_test_decode_self">Распознать этот QR</string>
+    <string name="btn_close">Закрыть</string>
+    <string name="btn_cancel">Отмена</string>
+
+    <!-- History -->
+    <string name="section_history_title">История сканирований</string>
+    <string name="btn_clear_history">Очистить</string>
+    <string name="history_empty">История пуста. Нажмите плитку в шторке или поделитесь скриншотом в ScreenQR.</string>
+    <string name="history_cleared">История сканирований очищена</string>
+
+    <!-- Result Bottom Sheet -->
+    <string name="result_sheet_title">QR распознан</string>
+    <string name="result_multi_count">Найдено QR-кодов: %1$d</string>
+    <string name="result_latency_ms">%1$d мс</string>
+    <string name="result_copied_badge">Скопировано</string>
+    <string name="chip_qr_index">#%1$d · %2$s</string>
+
+    <string name="btn_copy">Копировать</string>
+    <string name="btn_share">Поделиться</string>
+    <string name="btn_open">Открыть ссылку</string>
+    <string name="btn_connect_wifi">Подключить Wi-Fi</string>
+    <string name="btn_open_sbp">Оплатить через СБП</string>
+    <string name="btn_call">Позвонить</string>
+    <string name="btn_email">Написать письмо</string>
+    <string name="btn_send_sms">Отправить SMS</string>
+    <string name="btn_open_map">Открыть на карте</string>
+    <string name="btn_open_messenger">Открыть чат</string>
+    <string name="btn_reveal_password">Показать пароль</string>
+    <string name="btn_hide_password">Скрыть пароль</string>
+
+    <!-- Security Shield -->
+    <string name="risk_safe_label">Проверено: безопасная ссылка</string>
+    <string name="risk_caution_label">Проверьте перед открытием</string>
+    <string name="risk_danger_label">Опасная ссылка — переход заблокирован</string>
+    <string name="danger_confirm_title">Потенциально опасная ссылка</string>
+    <string name="danger_confirm_message">Щит безопасности ScreenQR обнаружил риск:\n\n%1$s\n\nВсё равно открыть?</string>
+    <string name="danger_confirm_open">Открыть на свой риск</string>
+
+    <!-- Feedback Toasts -->
+    <string name="toast_no_qr_found">QR-код на экране не найден</string>
+    <string name="toast_copied">Скопировано в буфер обмена</string>
+    <string name="toast_secure_screen_blocked">Это приложение запрещает съёмку экрана (FLAG_SECURE)</string>
+    <string name="toast_capture_rate_limited">Подождите секунду перед повторным сканированием</string>
+    <string name="toast_capture_failed">Не удалось захватить экран — попробуйте снова</string>
+    <string name="toast_no_handler_app">Нет приложения для открытия этой ссылки</string>
+    <string name="toast_wifi_suggestion_sent">Сеть Wi-Fi передана в системный диалог</string>
+    <string name="toast_wifi_copied_open_settings">Пароль Wi-Fi скопирован — выберите сеть в настройках</string>
+    <string name="toast_projection_denied">Захват экрана отменён</string>
+    <string name="toast_share_image_error">Не удалось открыть переданное изображение</string>
+    <string name="toast_accessibility_needed_for_instant">Включите спецвозможность для мгновенного скана или используйте плитку в шторке</string>
+
+    <!-- Foreground Service Notification (Android 7-10 MediaProjection) -->
+    <string name="notif_channel_capture_name">Захват экрана</string>
+    <string name="notif_channel_capture_desc">Временное уведомление при захвате одного кадра экрана на Android 7–10</string>
+    <string name="notif_capture_title">ScreenQR сканирует экран…</string>
+    <string name="notif_capture_text">Захват кадра для распознавания QR-кода</string>
+
+    <!-- OTA Auto-Updater -->
+    <string name="section_updates_title">Обновления приложения</string>
+    <string name="update_version_current">v%1$s</string>
+    <string name="update_status_idle">Проверка обновлений через GitHub Releases со строгой проверкой SHA-256</string>
+    <string name="update_status_checking">Проверка обновлений…</string>
+    <string name="update_status_up_to_date">Установлена последняя версия (v%1$s)</string>
+    <string name="update_status_available">Доступна новая версия ScreenQR v%1$s</string>
+    <string name="update_status_downloading">Загрузка обновления… %1$d%%</string>
+    <string name="update_status_verifying">Проверка контрольной суммы SHA-256…</string>
+    <string name="update_status_failed">Не удалось проверить обновления</string>
+    <string name="btn_check_updates">Проверить обновления</string>
+    <string name="btn_update_now">Обновить сейчас</string>
+    <string name="btn_update_later">Позже</string>
+    <string name="update_permission_title">Разрешить установку обновлений</string>
+    <string name="update_permission_message">Для установки проверенного обновления APK система Android запрашивает разрешение «Установка из неизвестных источников» для ScreenQR. Включите переключатель и вернитесь назад.</string>
+    <string name="btn_open_install_settings">Открыть настройки</string>
+    <string name="toast_update_up_to_date">Установлена актуальная версия ScreenQR</string>
+    <string name="toast_update_check_failed">Не удалось проверить обновления — проверьте сеть</string>
+    <string name="toast_update_sha_failed">Обновление заблокировано: ошибка проверки SHA-256</string>
+    <string name="toast_update_install_failed">Не удалось запустить установщик APK</string>
+    <string name="toast_update_no_apk">APK-файл ещё не прикреплён к этому релизу</string>
+</resources>

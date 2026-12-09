@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Emerald corner brackets -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M24,42V30C24,26.7 26.7,24 30,24H42V30H30V42H24ZM66,24H78C81.3,24 84,26.7 84,30V42H78V30H66V24ZM30,78H42V84H30C26.7,84 24,81.3 24,78V66H30V78ZM78,66H84V78C84,81.3 81.3,84 78,84H66V78H78V66Z" />
+    <!-- Crisp white QR finder blocks -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M35,35H51V51H35V35ZM40,40V46H46V40H40ZM57,35H73V51H57V35ZM62,40V46H68V40H62ZM35,57H51V73H35V57ZM40,62V68H46V62H40Z" />
+    <!-- Cyan accent modules & laser line -->
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M57,57H64V64H57V57ZM66,66H73V73H66V66ZM66,57H73V62H66V57ZM57,66H62V73H57V66Z" />
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M28,52.5H80V55.5H28Z" />
+</vector>

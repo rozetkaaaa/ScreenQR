@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark-glass palette matching ScreenQR cross-OS design language -->
+    <color name="sqr_surface">#0B0F17</color>
+    <color name="sqr_surface_elevated">#131A26</color>
+    <color name="sqr_surface_stroke">#233044</color>
+    <color name="sqr_surface_scrim">#9904070D</color>
+
+    <color name="sqr_emerald">#10B981</color>
+    <color name="sqr_emerald_dim">#1F10B981</color>
+    <color name="sqr_emerald_on">#041F16</color>
+
+    <color name="sqr_cyan">#22D3EE</color>
+    <color name="sqr_cyan_dim">#1F22D3EE</color>
+
+    <color name="sqr_caution">#F59E0B</color>
+    <color name="sqr_caution_dim">#26F59E0B</color>
+
+    <color name="sqr_danger">#EF4444</color>
+    <color name="sqr_danger_dim">#29EF4444</color>
+
+    <color name="sqr_text_primary">#F8FAFC</color>
+    <color name="sqr_text_secondary">#94A3B8</color>
+    <color name="sqr_text_muted">#64748B</color>
+
+    <color name="sqr_launcher_bg">#0B0F17</color>
+</resources>

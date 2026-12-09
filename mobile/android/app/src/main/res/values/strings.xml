@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ScreenQR</string>
+    <string name="app_tagline">Instant on-screen QR scanner from any app</string>
+
+    <!-- Quick Settings Tile & Share Sheet -->
+    <string name="qs_tile_label">Scan Screen QR</string>
+    <string name="qs_tile_subtitle_instant">Instant</string>
+    <string name="qs_tile_subtitle_fallback">Tap to scan</string>
+    <string name="share_receiver_label">Scan QR with ScreenQR</string>
+
+    <!-- Accessibility Service -->
+    <string name="accessibility_service_label">ScreenQR Instant Capture</string>
+    <string name="accessibility_service_description">Allows ScreenQR to capture your screen instantly (&lt;120ms, zero popups) ONLY when you trigger a scan via the Quick Settings Tile or Volume Up + Volume Down chord. ScreenQR never reads window text or passwords in the background and automatically resumes after device reboots.</string>
+
+    <!-- Main Dashboard & Onboarding -->
+    <string name="status_ready">Instant Capture Active</string>
+    <string name="status_setup_needed">Quick Setup Recommended</string>
+    <string name="reboot_safe_note">Auto-resumes after every reboot</string>
+
+    <string name="step_tile_title">1. Quick Settings Tile</string>
+    <string name="step_tile_desc">Add "Scan Screen QR" to your notification shade for 1-tap scanning over any app.</string>
+    <string name="btn_add_quick_tile">Add Quick Tile</string>
+    <string name="tile_added_success">Quick Settings Tile added!</string>
+    <string name="tile_already_added">Quick Settings Tile is already added.</string>
+    <string name="tile_add_manual_hint">Swipe down the Quick Settings shade, tap Edit (pencil icon), and drag "Scan Screen QR" into active tiles.</string>
+
+    <string name="step_accessibility_title">2. Instant Zero-Popup Capture</string>
+    <string name="step_accessibility_desc">Enable ScreenQR Accessibility Service (Android 11+) for &lt;120ms screen capture without confirmation popups, plus Volume Up + Down chord trigger.</string>
+    <string name="step_accessibility_legacy_desc">Your Android version (7–10) uses secure system screen capture directly from the Quick Settings Tile, or share any screenshot to ScreenQR.</string>
+    <string name="btn_enable_accessibility">Open Accessibility Settings</string>
+    <string name="btn_manage_accessibility">Manage Service</string>
+    <string name="badge_enabled">ACTIVE</string>
+    <string name="badge_disabled">NOT ENABLED</string>
+    <string name="badge_fallback">ANDROID 7–10 MODE</string>
+
+    <!-- Settings & Triggers -->
+    <string name="section_triggers_title">Triggers &amp; Behavior</string>
+    <string name="toggle_volume_chord_title">Volume Up + Down Chord</string>
+    <string name="toggle_volume_chord_desc">Press both volume keys together in any app to scan instantly</string>
+    <string name="toggle_auto_copy_title">Auto-copy decoded result</string>
+    <string name="toggle_auto_copy_desc">Copies non-sensitive QR payloads to clipboard automatically</string>
+    <string name="toggle_haptics_title">Haptic feedback</string>
+    <string name="toggle_haptics_desc">Subtle vibration pulse when a QR code is decoded</string>
+    <string name="toggle_save_history_title">Save scan history</string>
+    <string name="toggle_save_history_desc">Stores recent scans locally (OTP 2FA secrets are never stored)</string>
+
+    <!-- Test QR & Quick Actions -->
+    <string name="btn_test_qr">Test QR on Screen</string>
+    <string name="btn_scan_now">Scan Screen Now</string>
+    <string name="test_qr_dialog_title">Live On-Screen Test QR</string>
+    <string name="test_qr_dialog_desc">Try pressing Volume Up + Down or tapping the Quick Settings Tile while this QR is visible — or test the built-in decoder directly.</string>
+    <string name="btn_test_decode_self">Decode This QR Now</string>
+    <string name="btn_close">Close</string>
+    <string name="btn_cancel">Cancel</string>
+
+    <!-- History -->
+    <string name="section_history_title">Recent Scans</string>
+    <string name="btn_clear_history">Clear</string>
+    <string name="history_empty">No scans yet. Tap the Quick Tile or share any screenshot to ScreenQR.</string>
+    <string name="history_cleared">Scan history cleared</string>
+
+    <!-- Result Bottom Sheet -->
+    <string name="result_sheet_title">QR Decoded</string>
+    <string name="result_multi_count">%1$d QR codes found</string>
+    <string name="result_latency_ms">%1$d ms</string>
+    <string name="result_copied_badge">Copied</string>
+    <string name="chip_qr_index">#%1$d · %2$s</string>
+
+    <string name="btn_copy">Copy</string>
+    <string name="btn_share">Share</string>
+    <string name="btn_open">Open Link</string>
+    <string name="btn_connect_wifi">Connect Wi-Fi</string>
+    <string name="btn_open_sbp">Pay via SBP Bank</string>
+    <string name="btn_call">Call</string>
+    <string name="btn_email">Send Email</string>
+    <string name="btn_send_sms">Send SMS</string>
+    <string name="btn_open_map">Open Map</string>
+    <string name="btn_open_messenger">Open Chat</string>
+    <string name="btn_reveal_password">Show password</string>
+    <string name="btn_hide_password">Hide password</string>
+
+    <!-- Security Shield -->
+    <string name="risk_safe_label">Verified safe payload</string>
+    <string name="risk_caution_label">Review before opening</string>
+    <string name="risk_danger_label">Security warning — blocked by default</string>
+    <string name="danger_confirm_title">Potentially Unsafe Link</string>
+    <string name="danger_confirm_message">ScreenQR Security Shield flagged this link:\n\n%1$s\n\nOpen anyway?</string>
+    <string name="danger_confirm_open">Open Anyway</string>
+
+    <!-- Feedback Toasts -->
+    <string name="toast_no_qr_found">No QR code found on screen</string>
+    <string name="toast_copied">Copied to clipboard</string>
+    <string name="toast_secure_screen_blocked">This app blocks screenshots (FLAG_SECURE)</string>
+    <string name="toast_capture_rate_limited">Capture cooling down — try again in a second</string>
+    <string name="toast_capture_failed">Screen capture failed — try again</string>
+    <string name="toast_no_handler_app">No installed app can open this link</string>
+    <string name="toast_wifi_suggestion_sent">Wi-Fi network sent to system dialog</string>
+    <string name="toast_wifi_copied_open_settings">Wi-Fi password copied — select network in Settings</string>
+    <string name="toast_projection_denied">Screen capture permission cancelled</string>
+    <string name="toast_share_image_error">Could not read the shared image</string>
+    <string name="toast_accessibility_needed_for_instant">Enable Accessibility Service for instant capture, or use the Quick Tile</string>
+
+    <!-- Foreground Service Notification (Android 7-10 MediaProjection) -->
+    <string name="notif_channel_capture_name">Screen Capture</string>
+    <string name="notif_channel_capture_desc">Temporary notification shown while capturing a single frame for QR scanning on Android 7–10</string>
+    <string name="notif_capture_title">ScreenQR scanning…</string>
+    <string name="notif_capture_text">Capturing screen frame to detect QR codes</string>
+
+    <!-- OTA Auto-Updater -->
+    <string name="section_updates_title">App Updates</string>
+    <string name="update_version_current">v%1$s</string>
+    <string name="update_status_idle">Checks GitHub Releases with strict SHA-256 verification</string>
+    <string name="update_status_checking">Checking for updates…</string>
+    <string name="update_status_up_to_date">You have the latest version (v%1$s)</string>
+    <string name="update_status_available">New version ScreenQR v%1$s available</string>
+    <string name="update_status_downloading">Downloading update… %1$d%%</string>
+    <string name="update_status_verifying">Verifying SHA-256 checksum…</string>
+    <string name="update_status_failed">Could not check for updates</string>
+    <string name="btn_check_updates">Check for updates</string>
+    <string name="btn_update_now">Update now</string>
+    <string name="btn_update_later">Later</string>
+    <string name="update_permission_title">Allow APK Installation</string>
+    <string name="update_permission_message">Android requires permission to install updates downloaded by ScreenQR. Enable "Allow from this source", then return to continue installing the verified APK.</string>
+    <string name="btn_open_install_settings">Open Settings</string>
+    <string name="toast_update_up_to_date">ScreenQR is up to date</string>
+    <string name="toast_update_check_failed">Update check failed — check internet connection</string>
+    <string name="toast_update_sha_failed">Update blocked: SHA-256 checksum mismatch</string>
+    <string name="toast_update_install_failed">Could not launch APK installer</string>
+    <string name="toast_update_no_apk">APK file not yet attached to this release</string>
+</resources>

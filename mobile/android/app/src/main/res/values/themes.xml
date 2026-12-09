@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ScreenQR" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/sqr_emerald</item>
+        <item name="colorOnPrimary">@color/sqr_emerald_on</item>
+        <item name="colorSecondary">@color/sqr_cyan</item>
+        <item name="colorOnSecondary">@color/sqr_surface</item>
+        <item name="colorSurface">@color/sqr_surface</item>
+        <item name="colorSurfaceVariant">@color/sqr_surface_elevated</item>
+        <item name="colorOnSurface">@color/sqr_text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/sqr_text_secondary</item>
+        <item name="colorError">@color/sqr_danger</item>
+        <item name="android:colorBackground">@color/sqr_surface</item>
+        <item name="android:windowBackground">@color/sqr_surface</item>
+        <item name="android:statusBarColor">@color/sqr_surface</item>
+        <item name="android:navigationBarColor">@color/sqr_surface</item>
+    </style>
+
+    <style name="Theme.ScreenQR.Translucent" parent="Theme.ScreenQR">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.55</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation</item>
+    </style>
+</resources>

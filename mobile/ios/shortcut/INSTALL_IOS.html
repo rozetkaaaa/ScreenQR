@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>ScreenQR для iPhone и iPad — Мгновенный QR-сканер экрана</title>
+  <style>
+    :root {
+      --bg: #080c15;
+      --bg-elev: rgba(18, 25, 40, 0.72);
+      --bg-card: rgba(20, 28, 45, 0.68);
+      --border: rgba(255, 255, 255, 0.11);
+      --border-accent: rgba(34, 211, 238, 0.42);
+      --text: #f3f7ff;
+      --muted: rgba(226, 236, 255, 0.72);
+      --subtle: rgba(226, 236, 255, 0.48);
+      --cyan: #22d3ee;
+      --teal: #14b8a6;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --radius: 20px;
+      --shadow: 0 18px 46px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    body::before,
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    body::before {
+      background:
+        radial-gradient(600px circle at 10% 0%, rgba(34, 211, 238, 0.20), transparent 55%),
+        radial-gradient(540px circle at 95% 28%, rgba(20, 184, 166, 0.15), transparent 58%),
+        radial-gradient(480px circle at 50% 100%, rgba(56, 189, 248, 0.12), transparent 60%);
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 760px;
+      margin: 0 auto;
+      padding: max(20px, env(safe-area-inset-top)) 16px max(44px, env(safe-area-inset-bottom));
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--cyan), var(--teal));
+      display: grid;
+      place-items: center;
+      box-shadow: 0 8px 24px rgba(34, 211, 238, 0.35);
+      flex-shrink: 0;
+    }
+
+    .logo svg {
+      width: 26px;
+      height: 26px;
+      color: #041016;
+    }
+
+    .brand-title {
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 0;
+    }
+
+    .brand-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .lang-switch {
+      display: inline-flex;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .lang-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 7px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .lang-btn.active {
+      background: linear-gradient(135deg, var(--cyan), var(--teal));
+      color: #041016;
+    }
+
+    /* Glass Cards */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 14px;
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      box-shadow: var(--shadow);
+    }
+
+    .card-accent {
+      border-color: var(--border-accent);
+      background: linear-gradient(160deg, rgba(34, 211, 238, 0.12), rgba(15, 23, 42, 0.78));
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.38rem, 4.4vw, 1.85rem);
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+    }
+
+    .hero p {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      color: var(--text);
+    }
+
+    .pill-green {
+      background: rgba(52, 211, 153, 0.14);
+      border-color: rgba(52, 211, 153, 0.35);
+      color: #a7f3d0;
+    }
+
+    .pill-cyan {
+      background: rgba(34, 211, 238, 0.14);
+      border-color: rgba(34, 211, 238, 0.35);
+      color: #a5f3fc;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 13px 18px;
+      border-radius: 14px;
+      font-size: 0.93rem;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+      flex: 1 1 210px;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--cyan), var(--teal));
+      color: #041016;
+      box-shadow: 0 10px 24px rgba(34, 211, 238, 0.28);
+    }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.07);
+      border-color: rgba(255, 255, 255, 0.15);
+      color: var(--text);
+    }
+
+    /* Progress Bar */
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .progress-track {
+      height: 8px;
+      background: rgba(255, 255, 255, 0.09);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--cyan), var(--green));
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+
+    /* Trigger Selector Tabs */
+    .section-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .tab-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 8px;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.78rem;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      text-align: center;
+      transition: all 0.2s ease;
+    }
+
+    .tab-btn .tab-emoji {
+      font-size: 1.25rem;
+    }
+
+    .tab-btn.active {
+      background: rgba(34, 211, 238, 0.16);
+      border-color: var(--border-accent);
+      color: #ffffff;
+      box-shadow: 0 6px 20px rgba(34, 211, 238, 0.16);
+    }
+
+    .trigger-panel {
+      display: none;
+      animation: fadeSlide 0.22s ease;
+    }
+
+    .trigger-panel.active {
+      display: block;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .ios-path {
+      display: inline-block;
+      margin: 6px 0 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.38);
+      border: 1px solid rgba(34, 211, 238, 0.28);
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      color: #a5f3fc;
+      word-break: break-word;
+    }
+
+    .step-list {
+      list-style: none;
+      padding: 0;
+      margin: 10px 0 12px;
+      display: grid;
+      gap: 9px;
+    }
+
+    .step-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 0.91rem;
+      color: var(--text);
+    }
+
+    .step-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: rgba(34, 211, 238, 0.18);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      color: var(--cyan);
+      font-size: 0.78rem;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+      margin-top: 10px;
+    }
+
+    .check-row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--cyan);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .check-row span {
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    /* Manual Recipe Details */
+    details {
+      border-radius: 14px;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid var(--border);
+      padding: 12px 14px;
+      margin-top: 12px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--cyan);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    summary::-webkit-details-marker {
+      display: none;
+    }
+
+    summary::after {
+      content: "▾";
+      font-size: 1rem;
+      transition: transform 0.2s ease;
+    }
+
+    details[open] summary::after {
+      transform: rotate(180deg);
+    }
+
+    .code-box {
+      position: relative;
+      background: rgba(0, 0, 0, 0.48);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin: 10px 0;
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      overflow-x: auto;
+    }
+
+    .copy-mini {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      background: rgba(34, 211, 238, 0.16);
+      color: #a5f3fc;
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .callout {
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 0.84rem;
+      margin-top: 10px;
+    }
+
+    .callout-amber {
+      background: rgba(251, 191, 36, 0.10);
+      border: 1px solid rgba(251, 191, 36, 0.30);
+      color: #fde68a;
+    }
+
+    .callout-green {
+      background: rgba(52, 211, 153, 0.10);
+      border: 1px solid rgba(52, 211, 153, 0.30);
+      color: #a7f3d0;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+
+    .mini-feature {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px;
+    }
+
+    .mini-feature h3 {
+      margin: 0 0 4px;
+      font-size: 0.9rem;
+    }
+
+    .mini-feature p {
+      margin: 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--subtle);
+      font-size: 0.78rem;
+      margin-top: 18px;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: max(22px, env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(8, 15, 28, 0.95);
+      border: 1px solid var(--border-accent);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 50;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    [data-lang] { display: none; }
+    html[lang="ru"] [data-lang="ru"] { display: initial; }
+    html[lang="en"] [data-lang="en"] { display: initial; }
+    html[lang="ru"] .block-ru { display: block; }
+    html[lang="en"] .block-ru { display: none; }
+    html[lang="en"] .block-en { display: block; }
+    html[lang="ru"] .block-en { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 7V5a1 1 0 0 1 1-1h2" />
+            <path d="M17 4h2a1 1 0 0 1 1 1v2" />
+            <path d="M20 17v2a1 1 0 0 1-1 1h-2" />
+            <path d="M7 20H5a1 1 0 0 1-1-1v-2" />
+            <rect x="7" y="7" width="4" height="4" rx="0.6" />
+            <rect x="13" y="7" width="4" height="4" rx="0.6" />
+            <rect x="7" y="13" width="4" height="4" rx="0.6" />
+            <path d="M13 13h2v2h-2zM16 16h1v1h-1z" />
+          </svg>
+        </div>
+        <div>
+          <p class="brand-title">ScreenQR for iOS</p>
+          <p class="brand-sub">
+            <span data-lang="ru">Мгновенный QR с экрана • Без App Store</span>
+            <span data-lang="en">Instant On-Screen QR • Zero App Store</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="lang-btn active" id="btn-ru" type="button" onclick="setLang('ru')">RU</button>
+        <button class="lang-btn" id="btn-en" type="button" onclick="setLang('en')">EN</button>
+      </div>
+    </header>
+
+    <!-- Hero CTA -->
+    <section class="card card-accent hero">
+      <h1>
+        <span data-lang="ru">Считывайте любой QR с экрана iPhone за 0.5 секунды</span>
+        <span data-lang="en">Scan Any On-Screen QR on iPhone in &lt;0.5s</span>
+      </h1>
+      <p>
+        <span data-lang="ru">Дважды стукните по задней крышке iPhone или нажмите Кнопку действия — iOS сама сделает снимок, распознает QR, скопирует текст, откроет безопасную ссылку и удалит временный скриншот. Работает навсегда, даже после перезагрузки!</span>
+        <span data-lang="en">Double-tap the back of your iPhone or press the Action Button — iOS takes a screenshot, decodes QR code(s), copies to clipboard, opens safe HTTPS links, and cleans up the screenshot. Survives every reboot forever!</span>
+      </p>
+
+      <div class="pill-row">
+        <span class="pill pill-green">✓ <span data-lang="ru">Работает после перезагрузки</span><span data-lang="en">Reboot-Persistent Forever</span></span>
+        <span class="pill pill-cyan">⚡ <span data-lang="ru">Быстрее 0.5с • 100% локально</span><span data-lang="en">&lt;0.5s • 100% On-Device</span></span>
+        <span class="pill">🛡️ <span data-lang="ru">Без мусора в Фотоплёнке</span><span data-lang="en">Zero Camera Roll Spam</span></span>
+      </div>
+
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://rozetkaaaa.github.io/ScreenQR/" target="_blank" rel="noopener noreferrer">
+          🌐 <span data-lang="ru">Открыть Live Offline PWA (работает сразу!)</span><span data-lang="en">Open Live Offline PWA (Works Instantly!)</span>
+        </a>
+        <a class="btn btn-ghost" href="https://rozetkaaaa.github.io/ScreenQR/ios/ScreenQR-BackTap.shortcut" download="ScreenQR-BackTap.shortcut">
+          ⬇️ <span data-lang="ru">Скачать ScreenQR-BackTap.shortcut</span><span data-lang="en">Download ScreenQR-BackTap.shortcut</span>
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/rozetkaaaa/ScreenQR/releases/latest" target="_blank" rel="noopener noreferrer">
+          📦 <span data-lang="ru">Все релизы на GitHub (ПК / Android / iOS)</span><span data-lang="en">GitHub Releases (Desktop / Android / iOS)</span>
+        </a>
+        <a class="btn btn-ghost" href="shortcuts://">
+          ⚡ <span data-lang="ru">Открыть «Команды» iOS</span><span data-lang="en">Open Apple Shortcuts</span>
+        </a>
+      </div>
+
+      <div class="callout callout-amber">
+        <div class="block-ru">
+          <strong>Важно для iOS 15–18 (подпись .shortcut):</strong> Apple требует, чтобы файлы <code>.shortcut</code>, открываемые напрямую из браузера, были подписаны на Mac (<code>shortcuts sign</code>). Если iPhone покажет предупреждение о неподписанной команде — раскройте блок <strong>«Собрать за 20 секунд вручную»</strong> ниже (всего 4 стандартных блока, работает на любом iPhone без Mac!).
+        </div>
+        <div class="block-en">
+          <strong>iOS 15–18 Signing Note:</strong> Apple requires directly imported <code>.shortcut</code> files to be signed on macOS via <code>shortcuts sign</code>. If you don't have a Mac handy, expand <strong>"Build Manually in 20 Seconds"</strong> below — it's just 4 native Shortcut blocks!
+        </div>
+      </div>
+
+      <details>
+        <summary>
+          <span data-lang="ru">🛠️ Собрать команду вручную за 20 секунд (или подписать на Mac)</span>
+          <span data-lang="en">🛠️ Build Manually in 20 Seconds (or Sign on macOS)</span>
+        </summary>
+
+        <div class="block-ru">
+          <ol class="step-list">
+            <li><span class="step-num">1</span><span>Откройте приложение <strong>«Команды» (Shortcuts)</strong> → нажмите <strong>«+»</strong> → назовите команду <strong>ScreenQR</strong>.</span></li>
+            <li><span class="step-num">2</span><span>Добавьте действие <strong>«Сделать снимок экрана»</strong> (<em>Take Screenshot</em>).</span></li>
+            <li><span class="step-num">3</span><span>Добавьте <strong>«Распознать QR-код»</strong> (или из приложения ScreenQR — <em>Scan Screen QR</em>) с входом «Снимок экрана».</span></li>
+            <li><span class="step-num">4</span><span>Добавьте <strong>«Скопировать в буфер обмена»</strong> → <strong>«Показать уведомление»</strong> → (опционально) <strong>«Если начинается с https:// → Открыть URL»</strong>.</span></li>
+          </ol>
+          <p style="font-size:0.82rem;color:var(--muted);margin:6px 0 4px;">Команда подписи файла на macOS для раздачи всем устройствам:</p>
+        </div>
+        <div class="block-en">
+          <ol class="step-list">
+            <li><span class="step-num">1</span><span>Open <strong>Apple Shortcuts</strong> → tap <strong>"+"</strong> → rename to <strong>ScreenQR</strong>.</span></li>
+            <li><span class="step-num">2</span><span>Add <strong>Take Screenshot</strong>.</span></li>
+            <li><span class="step-num">3</span><span>Add <strong>Detect QR Code</strong> (or ScreenQR's <strong>Scan Screen QR</strong> intent) receiving the Screenshot.</span></li>
+            <li><span class="step-num">4</span><span>Add <strong>Copy to Clipboard</strong> → <strong>Show Notification</strong> → optional <strong>If begins with https:// → Open URLs</strong>.</span></li>
+          </ol>
+          <p style="font-size:0.82rem;color:var(--muted);margin:6px 0 4px;">Sign the binary plist on macOS for 1-tap AirDrop / Safari import:</p>
+        </div>
+
+        <div class="code-box">
+          <code id="sign-cmd">shortcuts sign --mode anyone --input ScreenQR-BackTap.shortcut --output ScreenQR-BackTap-signed.shortcut</code>
+          <button class="copy-mini" type="button" onclick="copyText('sign-cmd')">
+            <span data-lang="ru">Копировать</span><span data-lang="en">Copy</span>
+          </button>
+        </div>
+      </details>
+    </section>
+
+    <!-- Interactive Progress Checklist -->
+    <section class="card">
+      <div class="progress-header">
+        <span>
+          <span data-lang="ru">Прогресс настройки триггеров</span>
+          <span data-lang="en">Instant Trigger Setup Progress</span>
+        </span>
+        <span id="progress-label" style="color:var(--cyan);">0 / 4</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+    </section>
+
+    <!-- 3 Reboot-Persistent Trigger Methods -->
+    <section class="card">
+      <h2 class="section-title">
+        🎯
+        <span data-lang="ru">3 мгновенных способа запуска (переживают любую перезагрузку)</span>
+        <span data-lang="en">3 Instant Reboot-Persistent Triggers</span>
+      </h2>
+
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" type="button" data-tab="backtap" onclick="selectTab('backtap')">
+          <span class="tab-emoji">👆</span>
+          <span data-lang="ru">Back Tap<br/>(Все iPhone)</span>
+          <span data-lang="en">Back Tap<br/>(All iPhones)</span>
+        </button>
+        <button class="tab-btn" type="button" data-tab="actionbtn" onclick="selectTab('actionbtn')">
+          <span class="tab-emoji">🔘</span>
+          <span data-lang="ru">Кнопка действия<br/>(15 Pro / 16+)</span>
+          <span data-lang="en">Action Button<br/>(15 Pro / 16+)</span>
+        </button>
+        <button class="tab-btn" type="button" data-tab="control" onclick="selectTab('control')">
+          <span class="tab-emoji">🎛️</span>
+          <span data-lang="ru">iOS 18 Центр<br/>и Share Sheet</span>
+          <span data-lang="en">iOS 18 Control<br/>&amp; Share Sheet</span>
+        </button>
+      </div>
+
+      <!-- Panel 1: Back Tap -->
+      <div class="trigger-panel active" id="panel-backtap">
+        <div class="block-ru">
+          <strong>1. Касание задней панели (Back Tap) — работает на любом iPhone 8 и новее</strong>
+          <div class="ios-path">Настройки → Универсальный доступ → Касание → Касание задней панели</div>
+          <ol class="step-list">
+            <li><span class="step-num">1</span><span>Откройте указанный раздел в системных <strong>Настройках</strong>.</span></li>
+            <li><span class="step-num">2</span><span>Выберите <strong>«Двойное касание»</strong> (или «Тройное касание», чтобы исключить случайные срабатывания).</span></li>
+            <li><span class="step-num">3</span><span>Пролистайте вниз до секции <strong>«Быстрые команды»</strong> и выберите <strong>ScreenQR</strong>.</span></li>
+            <li><span class="step-num">4</span><span>Готово! В любом приложении (Telegram, YouTube, Instagram, PDF) просто дважды постучите пальцем по «яблочку» сзади iPhone.</span></li>
+          </ol>
+        </div>
+        <div class="block-en">
+          <strong>1. Back Tap — Works on Every iPhone 8 &amp; Newer</strong>
+          <div class="ios-path">Settings → Accessibility → Touch → Back Tap</div>
+          <ol class="step-list">
+            <li><span class="step-num">1</span><span>Open iOS <strong>Settings</strong> and follow the path above.</span></li>
+            <li><span class="step-num">2</span><span>Choose <strong>Double Tap</strong> (or Triple Tap to avoid accidental triggers).</span></li>
+            <li><span class="step-num">3</span><span>Scroll down to <strong>Shortcuts</strong> and pick <strong>ScreenQR</strong>.</span></li>
+            <li><span class="step-num">4</span><span>Done! From any app (Telegram, YouTube, PDF, banking), double-tap the back of your iPhone to scan instantly.</span></li>
+          </ol>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" data-check="backtap" onchange="syncChecklist()" />
+          <span>
+            <span data-lang="ru">Настроено: Касание задней панели (Back Tap)</span>
+            <span data-lang="en">Done: Back Tap configured</span>
+          </span>
+        </label>
+      </div>
+
+      <!-- Panel 2: Action Button -->
+      <div class="trigger-panel" id="panel-actionbtn">
+        <div class="block-ru">
+          <strong>2. Кнопка действия (Action Button) — мгновенный аппаратный клик на iPhone 15 Pro / 16+</strong>
+          <div class="ios-path">Настройки → Кнопка действия → Быстрая команда → ScreenQR</div>
+          <ol class="step-list">
+            <li><span class="step-num">1</span><span>Откройте <strong>Настройки → Кнопка действия</strong>.</span></li>
+            <li><span class="step-num">2</span><span>Свайпните влево до карточки <strong>«Быстрая команда»</strong> (Shortcut).</span></li>
+            <li><span class="step-num">3</span><span>Нажмите синюю кнопку выбора и укажите <strong>ScreenQR</strong>.</span></li>
+            <li><span class="step-num">4</span><span>Удержание боковой кнопки &lt; 0.4с считывает QR-код прямо поверх любого открытого приложения.</span></li>
+          </ol>
+        </div>
+        <div class="block-en">
+          <strong>2. Action Button — Dedicated Hardware Trigger (iPhone 15 Pro / 16+)</strong>
+          <div class="ios-path">Settings → Action Button → Shortcut → ScreenQR</div>
+          <ol class="step-list">
+            <li><span class="step-num">1</span><span>Open <strong>Settings → Action Button</strong>.</span></li>
+            <li><span class="step-num">2</span><span>Swipe to the <strong>Shortcut</strong> page.</span></li>
+            <li><span class="step-num">3</span><span>Tap the picker and choose <strong>ScreenQR</strong>.</span></li>
+            <li><span class="step-num">4</span><span>Press and hold the side button anytime to scan on-screen QR codes in under half a second.</span></li>
+          </ol>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" data-check="actionbtn" onchange="syncChecklist()" />
+          <span>
+            <span data-lang="ru">Настроено: Кнопка действия (Action Button)</span>
+            <span data-lang="en">Done: Action Button configured</span>
+          </span>
+        </label>
+      </div>
+
+      <!-- Panel 3: iOS 18 Control Center & Share Sheet -->
+      <div class="trigger-panel" id="panel-control">
+        <div class="block-ru">
+          <strong>3. Пункт управления iOS 18 + Share Sheet (также идеально для iPad!)</strong>
+          <div class="ios-path">Свайп сверху-справа → «+» → Добавить элемент → Быстрые команды → ScreenQR</div>
+          <ol class="step-list">
+            <li><span class="step-num">1</span><span><strong>Пункт управления (iOS 18+):</strong> смахните вниз от правого верхнего угла, нажмите <strong>«+»</strong> слева вверху → <strong>«Добавить элемент управления»</strong> → найдите <strong>«Запустить команду»</strong> (или виджет <strong>ScreenQR</strong>) и выберите <strong>ScreenQR</strong>.</span></li>
+            <li><span class="step-num">2</span><span><strong>Share Sheet (iOS 16–18):</strong> сделайте обычный скриншот → нажмите миниатюру в углу → кнопка <strong>Поделиться (□↑)</strong> → <strong>Scan with ScreenQR</strong> → затем «Удалить скриншот».</span></li>
+          </ol>
+        </div>
+        <div class="block-en">
+          <strong>3. iOS 18 Control Center + Share Sheet (Great for iPad too!)</strong>
+          <div class="ios-path">Swipe Top-Right → "+" → Add a Control → Run Shortcut → ScreenQR</div>
+          <ol class="step-list">
+            <li><span class="step-num">1</span><span><strong>Control Center (iOS 18+):</strong> swipe down from the top-right corner, tap <strong>"+"</strong> → <strong>Add a Control</strong> → pick <strong>Run Shortcut</strong> (or the native <strong>ScreenQR</strong> control) and bind <strong>ScreenQR</strong>.</span></li>
+            <li><span class="step-num">2</span><span><strong>Share Sheet (iOS 16–18):</strong> take a screenshot → tap the thumbnail → <strong>Share (□↑)</strong> → <strong>Scan with ScreenQR</strong> → tap Delete Screenshot.</span></li>
+          </ol>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" data-check="control" onchange="syncChecklist()" />
+          <span>
+            <span data-lang="ru">Настроено: Пункт управления / Share Sheet</span>
+            <span data-lang="en">Done: Control Center / Share Sheet configured</span>
+          </span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Offline PWA Home Screen Install -->
+    <section class="card">
+      <h2 class="section-title">
+        📱
+        <span data-lang="ru">Офлайн-PWA на экран «Домой» (работает без интернета и без App Store)</span>
+        <span data-lang="en">Offline PWA on Home Screen (Zero Internet &amp; Zero App Store)</span>
+      </h2>
+
+      <div class="block-ru">
+        <p style="margin:0 0 10px;color:var(--muted);font-size:0.9rem;">
+          Хотите полноценный интерфейс ScreenQR с распознаванием СБП, Wi-Fi, ГОСТ-реквизитов, проверкой фишинга, историей сканов и автообновлением без установки через Xcode? Откройте нашу публичную офлайн-PWA прямо в Safari:
+        </p>
+        <div class="ios-path">Safari → https://rozetkaaaa.github.io/ScreenQR/ → Поделиться (□↑) → На экран «Домой»</div>
+        <ol class="step-list">
+          <li><span class="step-num">1</span><span>Откройте <a href="https://rozetkaaaa.github.io/ScreenQR/" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);font-weight:700;">https://rozetkaaaa.github.io/ScreenQR/</a> в <strong>Safari</strong> на iPhone (или локально с ПК через <code>screenqr --serve-mobile</code>).</span></li>
+          <li><span class="step-num">2</span><span>Нажмите кнопку <strong>Поделиться (□↑)</strong> в нижней панели Safari.</span></li>
+          <li><span class="step-num">3</span><span>Выберите <strong>«На экран „Домой“»</strong> → <strong>«Добавить»</strong>. Service Worker кэширует весь декодер <code>jsQR</code> локально — работает даже в авиарежиме и автоматически обновляется при выходе новых версий!</span></li>
+        </ol>
+      </div>
+
+      <div class="block-en">
+        <p style="margin:0 0 10px;color:var(--muted);font-size:0.9rem;">
+          Want the full ScreenQR dark-glass UI (SBP, Wi-Fi, phishing shield, history, paste screenshot, multi-QR detection &amp; OTA auto-updates) without Xcode or App Store? Open our live offline PWA right in Safari:
+        </p>
+        <div class="ios-path">Safari → https://rozetkaaaa.github.io/ScreenQR/ → Share (□↑) → Add to Home Screen</div>
+        <ol class="step-list">
+          <li><span class="step-num">1</span><span>Open <a href="https://rozetkaaaa.github.io/ScreenQR/" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);font-weight:700;">https://rozetkaaaa.github.io/ScreenQR/</a> in <strong>Safari</strong> on your iPhone (or locally from desktop via <code>screenqr --serve-mobile</code>).</span></li>
+          <li><span class="step-num">2</span><span>Tap the <strong>Share (□↑)</strong> button in Safari's bottom toolbar.</span></li>
+          <li><span class="step-num">3</span><span>Choose <strong>Add to Home Screen</strong> → <strong>Add</strong>. The Service Worker caches the decoder locally — works 100% offline even in Airplane Mode and auto-updates seamlessly!</span></li>
+        </ol>
+      </div>
+
+      <div class="cta-row" style="margin-bottom:10px;">
+        <a class="btn btn-primary" href="https://rozetkaaaa.github.io/ScreenQR/" target="_blank" rel="noopener noreferrer">
+          🚀 <span data-lang="ru">Запустить ScreenQR PWA прямо сейчас</span><span data-lang="en">Launch Live Offline PWA Now</span>
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/rozetkaaaa/ScreenQR/releases/latest" target="_blank" rel="noopener noreferrer">
+          📦 <span data-lang="ru">GitHub Releases</span><span data-lang="en">GitHub Releases</span>
+        </a>
+      </div>
+
+      <label class="check-row">
+        <input type="checkbox" data-check="pwa" onchange="syncChecklist()" />
+        <span>
+          <span data-lang="ru">Установлено: ScreenQR PWA на экран «Домой»</span>
+          <span data-lang="en">Done: ScreenQR PWA added to Home Screen</span>
+        </span>
+      </label>
+    </section>
+
+    <!-- Native App + Security Architecture Summary -->
+    <section class="card">
+      <h2 class="section-title">
+        🛡️
+        <span data-lang="ru">Приватность, фишинг-защита и честность iOS Sandbox</span>
+        <span data-lang="en">Privacy, Phishing Shield &amp; Apple Sandbox Reality</span>
+      </h2>
+      <div class="grid-2">
+        <div class="mini-feature">
+          <h3>🔒 <span data-lang="ru">100% локально на устройстве</span><span data-lang="en">100% On-Device Processing</span></h3>
+          <p>
+            <span data-lang="ru">Ни один скриншот и ни один QR-код не покидают ваш iPhone. Apple Vision (в Swift-приложении) и Shortcuts работают без облака и телеметрии.</span>
+            <span data-lang="en">No screenshot or QR payload ever leaves your iPhone. Apple Vision and Shortcuts run completely offline with zero telemetry.</span>
+          </p>
+        </div>
+        <div class="mini-feature">
+          <h3>⚠️ <span data-lang="ru">Защита от фишинга и .mobileconfig</span><span data-lang="en">Phishing &amp; .mobileconfig Shield</span></h3>
+          <p>
+            <span data-lang="ru">Команда автооткрывает только <code>https://</code>; нативное приложение дополнительно блокирует <code>javascript:</code>, Punycode <code>xn--</code>, сырые IP и скрывает секреты 2FA/OTP.</span>
+            <span data-lang="en">The Shortcut only auto-opens <code>https://</code>; the native Swift app also blocks <code>javascript:</code>, Punycode <code>xn--</code>, malicious <code>.mobileconfig</code> profiles, and masks 2FA/OTP secrets.</span>
+          </p>
+        </div>
+        <div class="mini-feature">
+          <h3>🍎 <span data-lang="ru">Почему именно триггеры iOS?</span><span data-lang="en">Why Native iOS Triggers?</span></h3>
+          <p>
+            <span data-lang="ru">Песочница iOS запрещает скрытую фоновую запись экрана. Back Tap, Кнопка действия и Control Center — официальный путь Apple: срабатывает мгновенно и не отключается после ребута.</span>
+            <span data-lang="en">iOS forbids silent background screen capture. Back Tap, Action Button &amp; Control Center are Apple's official zero-compromise path: instant and reboot-proof forever.</span>
+          </p>
+        </div>
+        <div class="mini-feature">
+          <h3>💻 <span data-lang="ru">Сборка нативного SwiftUI-приложения</span><span data-lang="en">Building Native SwiftUI App</span></h3>
+          <p>
+            <span data-lang="ru">Если у вас есть Mac и Xcode 16+, выполните <code>xcodegen generate</code> в папке <code>mobile/ios/ScreenQR</code> — получите нативное приложение, AppIntents и Share Extension.</span>
+            <span data-lang="en">Have a Mac with Xcode 16+? Run <code>xcodegen generate</code> inside <code>mobile/ios/ScreenQR</code> for the native Vision app, AppIntents, and Share Extension.</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="callout callout-green">
+        <div class="block-ru">
+          <strong>Совет профи:</strong> При первом запуске команды iOS один раз спросит разрешение <em>«Разрешать команде ScreenQR всегда?»</em> — нажмите <strong>«Всегда разрешать»</strong>. После этого каждый двойной стук по крышке будет отрабатывать тихо и мгновенно.
+        </div>
+        <div class="block-en">
+          <strong>Pro Tip:</strong> On the very first run, iOS asks <em>"Allow ScreenQR to run?"</em> once — tap <strong>Always Allow</strong>. Every Back Tap after that runs silently and instantaneously.
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      ScreenQR v1.1.0 • iOS / iPadOS Kit • Vision + AppIntents + Shortcuts + Offline PWA
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const LANG_KEY = "screenqr.ios.guide.lang";
+      const CHECK_KEY = "screenqr.ios.guide.checks";
+
+      function detectInitialLang() {
+        try {
+          const saved = localStorage.getItem(LANG_KEY);
+          if (saved === "ru" || saved === "en") return saved;
+        } catch (_) {}
+        const nav = (navigator.language || "ru").toLowerCase();
+        return nav.startsWith("en") ? "en" : "ru";
+      }
+
+      window.setLang = function (lang) {
+        document.documentElement.lang = lang;
+        document.getElementById("btn-ru").classList.toggle("active", lang === "ru");
+        document.getElementById("btn-en").classList.toggle("active", lang === "en");
+        document.title = lang === "ru"
+          ? "ScreenQR для iPhone и iPad — Мгновенный QR-сканер экрана"
+          : "ScreenQR for iPhone & iPad — Instant On-Screen QR Scanner";
+        try { localStorage.setItem(LANG_KEY, lang); } catch (_) {}
+      };
+
+      window.selectTab = function (tabId) {
+        document.querySelectorAll(".tab-btn").forEach(function (btn) {
+          btn.classList.toggle("active", btn.getAttribute("data-tab") === tabId);
+        });
+        document.querySelectorAll(".trigger-panel").forEach(function (panel) {
+          panel.classList.toggle("active", panel.id === "panel-" + tabId);
+        });
+      };
+
+      window.syncChecklist = function () {
+        const boxes = Array.from(document.querySelectorAll('input[type="checkbox"][data-check]'));
+        const state = {};
+        let done = 0;
+        boxes.forEach(function (cb) {
+          state[cb.getAttribute("data-check")] = cb.checked;
+          if (cb.checked) done += 1;
+        });
+        const total = boxes.length;
+        const pct = total ? Math.round((done / total) * 100) : 0;
+        document.getElementById("progress-label").textContent = done + " / " + total;
+        document.getElementById("progress-fill").style.width = pct + "%";
+        try { localStorage.setItem(CHECK_KEY, JSON.stringify(state)); } catch (_) {}
+      };
+
+      window.copyText = function (elementId) {
+        const el = document.getElementById(elementId);
+        if (!el) return;
+        const text = el.textContent.trim();
+        const lang = document.documentElement.lang || "ru";
+        const msg = lang === "ru" ? "Команда скопирована!" : "Command copied!";
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { showToast(msg); }).catch(function () { fallbackCopy(text, msg); });
+        } else {
+          fallbackCopy(text, msg);
+        }
+      };
+
+      function fallbackCopy(text, msg) {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand("copy"); showToast(msg); } catch (_) {}
+        document.body.removeChild(area);
+      }
+
+      let toastTimer = null;
+      function showToast(message) {
+        const t = document.getElementById("toast");
+        t.textContent = message;
+        t.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2200);
+      }
+
+      // Restore state on load
+      setLang(detectInitialLang());
+      try {
+        const savedChecks = JSON.parse(localStorage.getItem(CHECK_KEY) || "{}");
+        document.querySelectorAll('input[type="checkbox"][data-check]').forEach(function (cb) {
+          const key = cb.getAttribute("data-check");
+          if (savedChecks[key]) cb.checked = true;
+        });
+      } catch (_) {}
+      syncChecklist();
+    })();
+  </script>
+</body>
+</html>
