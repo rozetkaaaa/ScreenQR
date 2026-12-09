@@ -82,13 +82,16 @@ if (-not $DryRun) {
     }
 }
 
-# 3. Remove Scheduled Task watchdog(s)
+# 3. Remove Scheduled Task watchdog(s) (PS 5.1 stderr-safe)
 foreach ($task in $TaskNames) {
     Write-Step "Removing Scheduled Task '$task' (if present)..."
     if (-not $DryRun) {
-        & schtasks.exe /Query /TN $task 2>$null | Out-Null
-        if ($LASTEXITCODE -eq 0) {
-            & schtasks.exe /Delete /TN $task /F 2>$null | Out-Null
+        $existingTask = Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+        if ($null -ne $existingTask) {
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            $null = & schtasks.exe /Delete /TN $task /F 2>&1
+            $ErrorActionPreference = $prevEap
         }
     }
 }

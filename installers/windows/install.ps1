@@ -277,16 +277,23 @@ function Register-WatchdogTask {
     $tempXml = Join-Path $env:TEMP ("screenqr_task_" + [Guid]::NewGuid().ToString("N") + ".xml")
     try {
         [System.IO.File]::WriteAllText($tempXml, $xmlContent, [System.Text.Encoding]::Unicode)
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
         $out = & schtasks.exe /Create /TN $TaskName /XML $tempXml /F 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            Write-Warning "Scheduled Task registration returned code ${LASTEXITCODE}: $out (HKCU Run autostart remains active)."
+        $createRc = $LASTEXITCODE
+        $ErrorActionPreference = $prevEap
+        if ($createRc -ne 0) {
+            Write-Warning "Scheduled Task registration returned code ${createRc}: $out (HKCU Run autostart remains active)."
         } else {
             Write-Step "Registered self-healing watchdog task '$TaskName' (PT5M --ensure-running)."
-            # Clean up legacy task names from earlier versions if present
+            # Clean up legacy task names from earlier versions if present (PS 5.1 stderr-safe)
             foreach ($legacyTask in @("ScreenQR", "ScreenQR_Autostart")) {
-                & schtasks.exe /Query /TN $legacyTask 2>$null | Out-Null
-                if ($LASTEXITCODE -eq 0) {
-                    & schtasks.exe /Delete /TN $legacyTask /F 2>$null | Out-Null
+                $existingLegacy = Get-ScheduledTask -TaskName $legacyTask -ErrorAction SilentlyContinue
+                if ($null -ne $existingLegacy) {
+                    $prevEap2 = $ErrorActionPreference
+                    $ErrorActionPreference = "Continue"
+                    $null = & schtasks.exe /Delete /TN $legacyTask /F 2>&1
+                    $ErrorActionPreference = $prevEap2
                 }
             }
         }
@@ -299,7 +306,7 @@ function Register-WatchdogTask {
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor DarkCyan
-Write-Host "  ScreenQR v1.2.0 - Windows Smart Installer (Zero-UAC)" -ForegroundColor Cyan
+Write-Host "  ScreenQR v1.2.1 - Windows Smart Installer (Zero-UAC)" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor DarkCyan
 Write-Info "Source root : $SourceRoot"
 Write-Info "Install dir : $InstallDir"
