@@ -795,7 +795,7 @@ class ScreenQRApp:
             if ensure_running:
                 logger.debug("ScreenQR instance already active; --ensure-running exiting cleanly")
                 return 0
-            wakeup_cmd = (initial_action or "SCAN").strip().upper()
+            wakeup_cmd = (initial_action or "SETTINGS").strip().upper()
             woke = guard.signal_existing(wakeup_cmd)
             if woke:
                 logger.info("Signaled running ScreenQR instance with %s", wakeup_cmd)
