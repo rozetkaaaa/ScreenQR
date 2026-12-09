@@ -3,11 +3,13 @@ package com.screenqr.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.net.wifi.WifiNetworkSuggestion
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
@@ -31,11 +33,14 @@ import com.screenqr.core.QrDetection
 import com.screenqr.core.RiskLevel
 import com.screenqr.core.ScanHistoryStore
 import com.screenqr.core.ScreenQRPrefs
+import java.net.URI
 
 /**
- * Translucent Material 3 Bottom Sheet overlay displaying decoded QR code(s)
- * with Multi-QR chip switching, Security Shield alerts, 1-tap SBP/Wi-Fi/URL actions,
- * and automatic clipboard + local history integration.
+ * Quiet Glass Material 3 Bottom Sheet overlay displaying decoded QR code(s):
+ * - Zero redundant domain lines (domain shown once as hero, quiet path/detail line below)
+ * - Compact monochrome chip switcher when multiple QR codes are detected
+ * - Quiet Security Shield banner shown ONLY on CAUTION / DANGER payloads
+ * - Monochrome pill primary CTA with 1-tap SBP/Wi-Fi/URL actions
  */
 class ResultBottomSheetActivity : AppCompatActivity() {
 
@@ -45,8 +50,10 @@ class ResultBottomSheetActivity : AppCompatActivity() {
     private lateinit var overlayScrim: FrameLayout
     private lateinit var sheetContainer: LinearLayout
     private lateinit var tvKindBadge: TextView
+    private lateinit var copiedIndicator: LinearLayout
     private lateinit var tvCopiedBadge: TextView
     private lateinit var tvLatencyBadge: TextView
+    private lateinit var tvMultiCount: TextView
     private lateinit var multiQrScroll: HorizontalScrollView
     private lateinit var chipGroupMultiQr: ChipGroup
     private lateinit var securityBanner: LinearLayout
@@ -92,8 +99,10 @@ class ResultBottomSheetActivity : AppCompatActivity() {
         overlayScrim = findViewById(R.id.overlayScrim)
         sheetContainer = findViewById(R.id.sheetContainer)
         tvKindBadge = findViewById(R.id.tvKindBadge)
+        copiedIndicator = findViewById(R.id.copiedIndicator)
         tvCopiedBadge = findViewById(R.id.tvCopiedBadge)
         tvLatencyBadge = findViewById(R.id.tvLatencyBadge)
+        tvMultiCount = findViewById(R.id.tvMultiCount)
         multiQrScroll = findViewById(R.id.multiQrScroll)
         chipGroupMultiQr = findViewById(R.id.chipGroupMultiQr)
         securityBanner = findViewById(R.id.securityBanner)
@@ -131,7 +140,7 @@ class ResultBottomSheetActivity : AppCompatActivity() {
                     sensitive = payload.isSensitive || payload.kind == PayloadKind.WIFI,
                 )
                 if (copied) {
-                    tvCopiedBadge.visibility = View.VISIBLE
+                    setCopiedVisible(true)
                     Toast.makeText(this, R.string.toast_copied, Toast.LENGTH_SHORT).show()
                 }
             }
@@ -184,9 +193,9 @@ class ResultBottomSheetActivity : AppCompatActivity() {
         val first = payloads.first()
         if (prefs.autoCopyEnabled && !first.isSensitive) {
             val copied = ClipboardHelper.copyText(this, first.title, first.raw, sensitive = false)
-            tvCopiedBadge.visibility = if (copied) View.VISIBLE else View.GONE
+            setCopiedVisible(copied)
         } else {
-            tvCopiedBadge.visibility = View.GONE
+            setCopiedVisible(false)
         }
 
         populateMultiQrChips()
@@ -194,19 +203,44 @@ class ResultBottomSheetActivity : AppCompatActivity() {
         animateSheetIn()
     }
 
+    private fun setCopiedVisible(visible: Boolean) {
+        copiedIndicator.visibility = if (visible) View.VISIBLE else View.GONE
+        tvCopiedBadge.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
     private fun populateMultiQrChips() {
         chipGroupMultiQr.removeAllViews()
         if (payloads.size <= 1) {
             multiQrScroll.visibility = View.GONE
+            tvMultiCount.visibility = View.GONE
             return
         }
 
         multiQrScroll.visibility = View.VISIBLE
+        tvMultiCount.visibility = View.VISIBLE
+        tvMultiCount.text = getString(R.string.result_multi_count, payloads.size)
+
+        val bgColors = ContextCompat.getColorStateList(this, R.color.selector_chip_bg)
+        val textColors = ContextCompat.getColorStateList(this, R.color.selector_chip_text)
+        val strokeColors = ContextCompat.getColorStateList(this, R.color.selector_chip_stroke)
+        val strokePx = dpToPxFloat(1f)
+        val radiusPx = dpToPxFloat(16f)
+        val minHeightPx = dpToPxFloat(30f)
+
         payloads.forEachIndexed { index, payload ->
             val chip = Chip(this).apply {
                 id = View.generateViewId()
                 isCheckable = true
                 isChecked = index == selectedIndex
+                isCheckedIconVisible = false
+                setEnsureMinTouchTargetSize(false)
+                chipBackgroundColor = bgColors
+                setTextColor(textColors)
+                chipStrokeColor = strokeColors
+                chipStrokeWidth = strokePx
+                chipCornerRadius = radiusPx
+                chipMinHeight = minHeightPx
+                textSize = 12f
                 text = getString(R.string.chip_qr_index, index + 1, formatKindLabel(payload.kind))
                 setOnClickListener {
                     selectedIndex = index
@@ -221,31 +255,98 @@ class ResultBottomSheetActivity : AppCompatActivity() {
     private fun renderSelectedPayload() {
         val payload = currentPayload() ?: return
         tvKindBadge.text = formatKindLabel(payload.kind)
-        tvPayloadTitle.text = payload.title
-        tvPayloadSubtitle.text = payload.subtitle
+
+        val heroTitle = formatHeroTitle(payload)
+        tvPayloadTitle.text = heroTitle
+
+        val quietSubtitle = formatQuietSubtitle(payload, heroTitle)
+        if (quietSubtitle.isNullOrBlank()) {
+            tvPayloadSubtitle.visibility = View.GONE
+        } else {
+            tvPayloadSubtitle.text = quietSubtitle
+            tvPayloadSubtitle.visibility = View.VISIBLE
+        }
 
         renderSecurityBanner(payload)
         renderRawPreview(payload)
         renderPrimaryButton(payload)
     }
 
-    private fun renderSecurityBanner(payload: ParsedPayload) {
-        val showBanner = payload.riskLevel != RiskLevel.SAFE ||
-            payload.kind == PayloadKind.URL ||
-            payload.kind == PayloadKind.SBP
+    /**
+     * Produces a crisp single-line hero headline without redundant kind prefixes.
+     */
+    private fun formatHeroTitle(payload: ParsedPayload): String = when (payload.kind) {
+        PayloadKind.WIFI -> payload.fields["ssid"].orEmpty().ifBlank { payload.title }
+        else -> payload.title
+    }
 
-        if (!showBanner) {
+    /**
+     * Produces at most ONE quiet secondary line with ZERO redundant domain repetition.
+     */
+    private fun formatQuietSubtitle(payload: ParsedPayload, heroTitle: String): String? = when (payload.kind) {
+        PayloadKind.URL -> {
+            if (payload.riskLevel == RiskLevel.DANGER && payload.fields["host"].isNullOrEmpty()) {
+                // Non-HTTP dangerous URI (e.g. javascript:, data:) — shown once in raw box + security banner
+                null
+            } else {
+                extractCleanUrlPath(payload.raw)
+            }
+        }
+        PayloadKind.MESSENGER -> {
+            val host = runCatching { URI(payload.raw).host?.lowercase() }.getOrNull().orEmpty()
+            host.takeIf { it.isNotEmpty() && !heroTitle.contains(it, ignoreCase = true) }
+        }
+        PayloadKind.SBP -> {
+            payload.fields["host"].orEmpty().ifBlank { null }
+        }
+        PayloadKind.TEXT -> {
+            payload.subtitle.takeIf { it.isNotBlank() && it != heroTitle }
+        }
+        else -> {
+            payload.subtitle.takeIf { it.isNotBlank() && !it.equals(heroTitle, ignoreCase = true) }
+        }
+    }
+
+    /**
+     * Extracts ONLY the path, query, and fragment from a URL so the domain shown in the hero
+     * headline is never repeated a second time.
+     */
+    private fun extractCleanUrlPath(rawUrl: String): String? {
+        val uri = runCatching { URI(rawUrl.trim()) }.getOrNull()
+            ?: runCatching { URI(rawUrl.trim().replace(" ", "%20")) }.getOrNull()
+            ?: return null
+
+        val path = uri.rawPath.orEmpty()
+        val query = uri.rawQuery.orEmpty()
+        val fragment = uri.rawFragment.orEmpty()
+
+        val tail = buildString {
+            if (path.isNotEmpty() && path != "/") {
+                append(path)
+            }
+            if (query.isNotEmpty()) {
+                if (isEmpty()) append('/')
+                append('?').append(query)
+            }
+            if (fragment.isNotEmpty()) {
+                append('#').append(fragment)
+            }
+        }
+        return tail.ifEmpty { null }
+    }
+
+    /**
+     * Quiet Security Shield banner: strictly shown ONLY when riskLevel is CAUTION or DANGER.
+     * Safe payloads stay completely uncluttered.
+     */
+    private fun renderSecurityBanner(payload: ParsedPayload) {
+        if (payload.riskLevel == RiskLevel.SAFE) {
             securityBanner.visibility = View.GONE
             return
         }
 
         securityBanner.visibility = View.VISIBLE
         when (payload.riskLevel) {
-            RiskLevel.SAFE -> {
-                securityBanner.setBackgroundResource(R.drawable.bg_badge_safe)
-                tvSecurityTitle.setTextColor(ContextCompat.getColor(this, R.color.sqr_emerald))
-                tvSecurityTitle.text = getString(R.string.risk_safe_label)
-            }
             RiskLevel.CAUTION -> {
                 securityBanner.setBackgroundResource(R.drawable.bg_badge_caution)
                 tvSecurityTitle.setTextColor(ContextCompat.getColor(this, R.color.sqr_caution))
@@ -256,6 +357,7 @@ class ResultBottomSheetActivity : AppCompatActivity() {
                 tvSecurityTitle.setTextColor(ContextCompat.getColor(this, R.color.sqr_danger))
                 tvSecurityTitle.text = getString(R.string.risk_danger_label)
             }
+            RiskLevel.SAFE -> Unit
         }
 
         if (payload.riskReasons.isNotEmpty()) {
@@ -266,6 +368,11 @@ class ResultBottomSheetActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Shows the monospace detail box ONLY when it adds non-redundant value
+     * (Wi-Fi masked password, 2FA OTP details, GOST bank details, full crypto address,
+     * multi-line text, or caution/danger raw URI inspection).
+     */
     private fun renderRawPreview(payload: ParsedPayload) {
         val wifiPassword = payload.fields["password"].orEmpty()
         if (payload.kind == PayloadKind.WIFI && wifiPassword.isNotEmpty()) {
@@ -273,14 +380,33 @@ class ResultBottomSheetActivity : AppCompatActivity() {
             btnTogglePassword.text = getString(
                 if (passwordRevealed) R.string.btn_hide_password else R.string.btn_reveal_password,
             )
+            tvRawPreview.visibility = View.VISIBLE
             tvRawPreview.text = if (passwordRevealed) {
-                "SSID: ${payload.fields["ssid"].orEmpty()}\nPassword: $wifiPassword"
+                wifiPassword
             } else {
-                payload.displayPreview
+                "••••••••"
             }
-        } else {
-            btnTogglePassword.visibility = View.GONE
+            return
+        }
+
+        btnTogglePassword.visibility = View.GONE
+
+        val showDetailBox = when (payload.kind) {
+            PayloadKind.OTP,
+            PayloadKind.RUSSIAN_BANK,
+            PayloadKind.CRYPTO -> true
+            PayloadKind.TEXT -> payload.raw.contains('\n') || payload.raw.length > 80
+            PayloadKind.URL,
+            PayloadKind.MESSENGER,
+            PayloadKind.SBP -> payload.riskLevel != RiskLevel.SAFE
+            else -> false
+        }
+
+        if (showDetailBox) {
             tvRawPreview.text = payload.displayPreview
+            tvRawPreview.visibility = View.VISIBLE
+        } else {
+            tvRawPreview.visibility = View.GONE
         }
     }
 
@@ -297,6 +423,25 @@ class ResultBottomSheetActivity : AppCompatActivity() {
             PrimaryAction.OPEN_MESSENGER -> R.string.btn_open_messenger
         }
         btnPrimaryAction.text = getString(labelRes)
+
+        val isDangerousLink = payload.riskLevel == RiskLevel.DANGER &&
+            (payload.primaryAction == PrimaryAction.OPEN_URL ||
+                payload.primaryAction == PrimaryAction.OPEN_MESSENGER ||
+                payload.primaryAction == PrimaryAction.OPEN_SBP)
+
+        if (isDangerousLink) {
+            btnPrimaryAction.backgroundTintList =
+                ColorStateList.valueOf(ContextCompat.getColor(this, R.color.sqr_danger_soft))
+            btnPrimaryAction.setTextColor(ContextCompat.getColor(this, R.color.sqr_danger))
+            btnPrimaryAction.strokeColor =
+                ColorStateList.valueOf(ContextCompat.getColor(this, R.color.sqr_danger_border))
+            btnPrimaryAction.strokeWidth = dpToPxInt(1f)
+        } else {
+            btnPrimaryAction.backgroundTintList =
+                ColorStateList.valueOf(ContextCompat.getColor(this, R.color.sqr_cta_bg))
+            btnPrimaryAction.setTextColor(ContextCompat.getColor(this, R.color.sqr_cta_text))
+            btnPrimaryAction.strokeWidth = 0
+        }
     }
 
     private fun executePrimaryAction(payload: ParsedPayload) {
@@ -335,7 +480,7 @@ class ResultBottomSheetActivity : AppCompatActivity() {
 
             PrimaryAction.COPY_TEXT -> {
                 ClipboardHelper.copyText(this, payload.title, payload.raw, sensitive = payload.isSensitive)
-                tvCopiedBadge.visibility = View.VISIBLE
+                setCopiedVisible(true)
                 Toast.makeText(this, R.string.toast_copied, Toast.LENGTH_SHORT).show()
             }
         }
@@ -358,6 +503,10 @@ class ResultBottomSheetActivity : AppCompatActivity() {
     }
 
     private fun openSbpPayment(payload: ParsedPayload) {
+        if (payload.riskLevel == RiskLevel.DANGER) {
+            openUrlWithSecurityCheck(payload)
+            return
+        }
         // Android automatically resolves https://qr.nspk.ru/... to installed Russian banking apps
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(payload.raw)).apply {
             addCategory(Intent.CATEGORY_BROWSABLE)
@@ -425,22 +574,27 @@ class ResultBottomSheetActivity : AppCompatActivity() {
         }
     }
 
+    private fun dpToPxFloat(dp: Float): Float =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, resources.displayMetrics)
+
+    private fun dpToPxInt(dp: Float): Int = dpToPxFloat(dp).toInt()
+
     private fun currentPayload(): ParsedPayload? = payloads.getOrNull(selectedIndex)
 
     private fun formatKindLabel(kind: PayloadKind): String = when (kind) {
         PayloadKind.SBP -> "СБП"
-        PayloadKind.RUSSIAN_BANK -> "ГОСТ БАНК"
-        PayloadKind.WIFI -> "WI-FI"
+        PayloadKind.RUSSIAN_BANK -> "ГОСТ Банк"
+        PayloadKind.WIFI -> "Wi-Fi"
         PayloadKind.OTP -> "2FA OTP"
         PayloadKind.URL -> "URL"
-        PayloadKind.MESSENGER -> "CHAT"
-        PayloadKind.VCARD -> "CONTACT"
-        PayloadKind.EMAIL -> "EMAIL"
-        PayloadKind.PHONE -> "PHONE"
+        PayloadKind.MESSENGER -> "Chat"
+        PayloadKind.VCARD -> "Contact"
+        PayloadKind.EMAIL -> "Email"
+        PayloadKind.PHONE -> "Phone"
         PayloadKind.SMS -> "SMS"
-        PayloadKind.GEO -> "MAP"
-        PayloadKind.CRYPTO -> "CRYPTO"
-        PayloadKind.TEXT -> "TEXT"
+        PayloadKind.GEO -> "Map"
+        PayloadKind.CRYPTO -> "Crypto"
+        PayloadKind.TEXT -> "Text"
     }
 
     companion object {

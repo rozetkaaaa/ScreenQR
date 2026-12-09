@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ScreenQR Quiet Glass v1.2.0 — Dark Obsidian Material 3 Palette (design/tokens.json) -->
+    <color name="sqr_canvas">#0C0D10</color>
+    <color name="sqr_surface">#13151A</color>
+    <color name="sqr_surface_elevated">#1A1D24</color>
+    <color name="sqr_surface_hover">#22262F</color>
+    <color name="sqr_surface_active">#2A2F3A</color>
+    <color name="sqr_border_subtle">#242832</color>
+    <color name="sqr_surface_stroke">#242832</color>
+    <color name="sqr_border_strong">#343A46</color>
+    <color name="sqr_surface_scrim">#99050608</color>
+
+    <!-- Monochrome typography & inverted primary CTA -->
+    <color name="sqr_text_primary">#F3F4F6</color>
+    <color name="sqr_text_secondary">#9CA3AF</color>
+    <color name="sqr_text_muted">#6B7280</color>
+    <color name="sqr_cta_bg">#F3F4F6</color>
+    <color name="sqr_cta_bg_hover">#FFFFFF</color>
+    <color name="sqr_cta_text">#0C0D10</color>
+
+    <!-- Micro-dose semantic accents (status dot & security shield only) -->
+    <color name="sqr_accent_success">#34D399</color>
+    <color name="sqr_accent_success_soft">#102820</color>
+
+    <color name="sqr_caution">#FBBF24</color>
+    <color name="sqr_caution_soft">#241D0F</color>
+    <color name="sqr_caution_border">#4A3916</color>
+
+    <color name="sqr_danger">#F87171</color>
+    <color name="sqr_danger_soft">#271316</color>
+    <color name="sqr_danger_border">#542127</color>
+
+    <!-- Adaptive launcher icon obsidian tile -->
+    <color name="sqr_launcher_bg">#0C0D10</color>
+</resources>

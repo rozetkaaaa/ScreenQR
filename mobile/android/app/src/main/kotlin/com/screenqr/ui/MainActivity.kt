@@ -3,11 +3,13 @@ package com.screenqr.ui
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.format.DateFormat
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -33,6 +35,7 @@ import com.screenqr.core.AppUpdater
 import com.screenqr.core.ClipboardHelper
 import com.screenqr.core.HistoryEntry
 import com.screenqr.core.InstallLaunchResult
+import com.screenqr.core.PayloadKind
 import com.screenqr.core.QrDecoder
 import com.screenqr.core.ScanHistoryStore
 import com.screenqr.core.ScreenQRPrefs
@@ -46,8 +49,8 @@ import java.io.File
 import java.util.Date
 
 /**
- * Clean Material 3 onboarding wizard, settings dashboard, live Test QR generator,
- * and local scan history viewer for ScreenQR Android.
+ * Quiet Glass Material 3 onboarding, always-on persistence dashboard, settings,
+ * native OTA updater, live Test QR generator, and local scan history viewer.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -63,7 +66,9 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tvAppVersion: TextView
     private lateinit var statusBanner: LinearLayout
+    private lateinit var vStatusDot: View
     private lateinit var tvOverallStatus: TextView
+    private lateinit var tvPersistenceNote: TextView
     private lateinit var updateBannerCard: MaterialCardView
     private lateinit var tvUpdateBannerTitle: TextView
     private lateinit var tvUpdateBannerNotes: TextView
@@ -73,6 +78,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvUpdateCardVersion: TextView
     private lateinit var tvUpdateStatus: TextView
     private lateinit var btnCheckUpdates: MaterialButton
+    private lateinit var accessibilityStatusPill: LinearLayout
+    private lateinit var vAccessibilityDot: View
     private lateinit var tvAccessibilityBadge: TextView
     private lateinit var tvAccessibilityDesc: TextView
     private lateinit var btnAddQuickTile: MaterialButton
@@ -119,7 +126,9 @@ class MainActivity : AppCompatActivity() {
     private fun bindViews() {
         tvAppVersion = findViewById(R.id.tvAppVersion)
         statusBanner = findViewById(R.id.statusBanner)
+        vStatusDot = findViewById(R.id.vStatusDot)
         tvOverallStatus = findViewById(R.id.tvOverallStatus)
+        tvPersistenceNote = findViewById(R.id.tvPersistenceNote)
         updateBannerCard = findViewById(R.id.updateBannerCard)
         tvUpdateBannerTitle = findViewById(R.id.tvUpdateBannerTitle)
         tvUpdateBannerNotes = findViewById(R.id.tvUpdateBannerNotes)
@@ -129,11 +138,9 @@ class MainActivity : AppCompatActivity() {
         tvUpdateCardVersion = findViewById(R.id.tvUpdateCardVersion)
         tvUpdateStatus = findViewById(R.id.tvUpdateStatus)
         btnCheckUpdates = findViewById(R.id.btnCheckUpdates)
+        accessibilityStatusPill = findViewById(R.id.accessibilityStatusPill)
+        vAccessibilityDot = findViewById(R.id.vAccessibilityDot)
         tvAccessibilityBadge = findViewById(R.id.tvAccessibilityBadge)
-
-        val versionBadge = getString(R.string.update_version_current, BuildConfig.VERSION_NAME)
-        tvAppVersion.text = versionBadge
-        tvUpdateCardVersion.text = versionBadge
         tvAccessibilityDesc = findViewById(R.id.tvAccessibilityDesc)
         btnAddQuickTile = findViewById(R.id.btnAddQuickTile)
         btnEnableAccessibility = findViewById(R.id.btnEnableAccessibility)
@@ -147,6 +154,10 @@ class MainActivity : AppCompatActivity() {
         switchAutoCopy = findViewById(R.id.switchAutoCopy)
         switchHaptics = findViewById(R.id.switchHaptics)
         switchSaveHistory = findViewById(R.id.switchSaveHistory)
+
+        val versionBadge = getString(R.string.update_version_current, BuildConfig.VERSION_NAME)
+        tvAppVersion.text = versionBadge
+        tvUpdateCardVersion.text = versionBadge
     }
 
     private fun setupHistoryRecycler() {
@@ -401,42 +412,72 @@ class MainActivity : AppCompatActivity() {
         val accessibilityActive = ScreenQRAccessibilityService.isRunning() ||
             ScreenQRAccessibilityService.isEnabledInSettings(this)
 
+        statusBanner.setBackgroundResource(R.drawable.bg_badge_safe)
+
         if (!isApi30Plus) {
+            accessibilityStatusPill.setBackgroundResource(R.drawable.bg_pill_neutral)
+            vAccessibilityDot.visibility = View.GONE
             tvAccessibilityBadge.text = getString(R.string.badge_fallback)
-            tvAccessibilityBadge.setBackgroundResource(R.drawable.bg_pill_cyan)
-            tvAccessibilityBadge.setTextColor(ContextCompat.getColor(this, R.color.sqr_cyan))
+            tvAccessibilityBadge.setTextColor(ContextCompat.getColor(this, R.color.sqr_text_secondary))
             tvAccessibilityDesc.text = getString(R.string.step_accessibility_legacy_desc)
             btnEnableAccessibility.visibility = View.GONE
             switchVolumeChord.isEnabled = false
 
-            statusBanner.setBackgroundResource(R.drawable.bg_badge_safe)
+            vStatusDot.setBackgroundResource(R.drawable.bg_dot_success)
             tvOverallStatus.text = getString(R.string.status_ready)
+            tvPersistenceNote.text = getString(R.string.reboot_safe_note)
             return
         }
 
         btnEnableAccessibility.visibility = View.VISIBLE
         switchVolumeChord.isEnabled = true
+        vAccessibilityDot.visibility = View.VISIBLE
 
         if (accessibilityActive) {
+            accessibilityStatusPill.setBackgroundResource(R.drawable.bg_pill_neutral)
+            vAccessibilityDot.setBackgroundResource(R.drawable.bg_dot_success)
             tvAccessibilityBadge.text = getString(R.string.badge_enabled)
-            tvAccessibilityBadge.setBackgroundResource(R.drawable.bg_badge_safe)
-            tvAccessibilityBadge.setTextColor(ContextCompat.getColor(this, R.color.sqr_emerald))
+            tvAccessibilityBadge.setTextColor(ContextCompat.getColor(this, R.color.sqr_text_primary))
             btnEnableAccessibility.text = getString(R.string.btn_manage_accessibility)
+            styleAccessibilityButton(primary = false)
 
-            statusBanner.setBackgroundResource(R.drawable.bg_badge_safe)
+            vStatusDot.setBackgroundResource(R.drawable.bg_dot_success)
             tvOverallStatus.text = getString(R.string.status_ready)
+            tvPersistenceNote.text = getString(R.string.reboot_safe_note)
         } else {
+            accessibilityStatusPill.setBackgroundResource(R.drawable.bg_badge_caution)
+            vAccessibilityDot.setBackgroundResource(R.drawable.bg_dot_caution)
             tvAccessibilityBadge.text = getString(R.string.badge_disabled)
-            tvAccessibilityBadge.setBackgroundResource(R.drawable.bg_badge_caution)
             tvAccessibilityBadge.setTextColor(ContextCompat.getColor(this, R.color.sqr_caution))
             btnEnableAccessibility.text = getString(R.string.btn_enable_accessibility)
+            styleAccessibilityButton(primary = true)
 
-            statusBanner.setBackgroundResource(R.drawable.bg_badge_caution)
+            vStatusDot.setBackgroundResource(R.drawable.bg_dot_caution)
             tvOverallStatus.text = getString(R.string.status_setup_needed)
+            tvPersistenceNote.text = getString(R.string.reboot_paused_note)
         }
 
         ScreenQRTileService.requestRefresh(this)
     }
+
+    private fun styleAccessibilityButton(primary: Boolean) {
+        if (primary) {
+            btnEnableAccessibility.backgroundTintList =
+                ColorStateList.valueOf(ContextCompat.getColor(this, R.color.sqr_cta_bg))
+            btnEnableAccessibility.setTextColor(ContextCompat.getColor(this, R.color.sqr_cta_text))
+            btnEnableAccessibility.strokeWidth = 0
+        } else {
+            btnEnableAccessibility.backgroundTintList =
+                ColorStateList.valueOf(ContextCompat.getColor(this, R.color.sqr_surface_elevated))
+            btnEnableAccessibility.setTextColor(ContextCompat.getColor(this, R.color.sqr_text_primary))
+            btnEnableAccessibility.strokeColor =
+                ColorStateList.valueOf(ContextCompat.getColor(this, R.color.sqr_border_subtle))
+            btnEnableAccessibility.strokeWidth = dpToPx(1f)
+        }
+    }
+
+    private fun dpToPx(dp: Float): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, resources.displayMetrics).toInt()
 
     private fun refreshHistory() {
         val entries = historyStore.listRecent(50)
@@ -450,7 +491,7 @@ class MainActivity : AppCompatActivity() {
         val ivTestQr = dialogView.findViewById<ImageView>(R.id.ivTestQr)
         val btnDecodeSelf = dialogView.findViewById<MaterialButton>(R.id.btnDecodeTestQr)
 
-        val testPayload = "https://screenqr.app/demo?platform=android&ok=1"
+        val testPayload = "https://rozetkaaaa.github.io/ScreenQR/?platform=android&v=1.2.0"
         val qrBitmap = QrDecoder.encodeToBitmap(testPayload, 512)
         ivTestQr.setImageBitmap(qrBitmap)
 
@@ -526,7 +567,7 @@ class MainActivity : AppCompatActivity() {
             private val btnDelete: ImageButton = itemView.findViewById(R.id.btnItemDelete)
 
             fun bind(entry: HistoryEntry) {
-                tvKind.text = entry.kind.name
+                tvKind.text = formatShortKind(entry.kind)
                 tvTime.text = DateFormat.getTimeFormat(itemView.context).format(Date(entry.timestampMs))
                 tvTitle.text = entry.title
                 tvSubtitle.text = entry.subtitle
@@ -534,6 +575,22 @@ class MainActivity : AppCompatActivity() {
                 itemView.setOnClickListener { onItemClick(entry) }
                 btnCopy.setOnClickListener { onCopyClick(entry) }
                 btnDelete.setOnClickListener { onDeleteClick(entry) }
+            }
+
+            private fun formatShortKind(kind: PayloadKind): String = when (kind) {
+                PayloadKind.SBP -> "СБП"
+                PayloadKind.RUSSIAN_BANK -> "ГОСТ"
+                PayloadKind.WIFI -> "Wi-Fi"
+                PayloadKind.OTP -> "2FA"
+                PayloadKind.URL -> "URL"
+                PayloadKind.MESSENGER -> "Chat"
+                PayloadKind.VCARD -> "Contact"
+                PayloadKind.EMAIL -> "Email"
+                PayloadKind.PHONE -> "Phone"
+                PayloadKind.SMS -> "SMS"
+                PayloadKind.GEO -> "Map"
+                PayloadKind.CRYPTO -> "Crypto"
+                PayloadKind.TEXT -> "Text"
             }
         }
     }

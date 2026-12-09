@@ -1,13 +1,15 @@
 """Cross-OS reboot persistence and crash-recovery watchdog management.
 
 Supports:
-  - Windows: HKCU\\Software\\Microsoft\\CurrentVersion\\Run ("ScreenQR") plus
-    optional per-user Task Scheduler watchdog XML with <RestartOnFailure>
-    (requires zero UAC / elevation).
+  - Windows: HKCU\\Software\\Microsoft\\CurrentVersion\\Run ("ScreenQR", `--tray`)
+    plus per-user Task Scheduler watchdog ("ScreenQR-Watchdog") with
+    <LogonTrigger> (5s delay), 5-minute repeating `--ensure-running` health
+    check, <RestartOnFailure>, and BelowNormal priority (requires zero UAC).
   - macOS: ~/Library/LaunchAgents/com.screenqr.agent.plist (RunAtLoad=true,
-    KeepAlive=true).
-  - Linux: ~/.config/systemd/user/screenqr.service (Restart=always, RestartSec=2)
-    and ~/.config/autostart/screenqr.desktop (XDG Autostart).
+    KeepAlive=true, ProcessType=Background, ThrottleInterval=5).
+  - Linux: ~/.config/systemd/user/screenqr.service (StartLimitIntervalSec=0,
+    Restart=always, RestartSec=3, Nice=5, MemoryHigh=96M) and
+    ~/.config/autostart/screenqr.desktop (XDG Autostart).
 
 All write/delete APIs support `dry_run=True` so automated tests and previews
 never mutate the host OS registry, LaunchAgents, or systemd configuration.
@@ -35,7 +37,8 @@ logger = logging.getLogger(__name__)
 APP_NAME = "ScreenQR"
 WINDOWS_RUN_SUBKEY = r"Software\Microsoft\CurrentVersion\Run"
 WINDOWS_RUN_TARGET = rf"HKCU\{WINDOWS_RUN_SUBKEY}\{APP_NAME}"
-WINDOWS_TASK_NAME = "ScreenQR"
+WINDOWS_TASK_NAME = "ScreenQR-Watchdog"
+WINDOWS_LEGACY_TASK_NAMES = ("ScreenQR", "ScreenQR_Autostart")
 MACOS_LAUNCH_AGENT_LABEL = "com.screenqr.agent"
 MACOS_PLIST_FILENAME = f"{MACOS_LAUNCH_AGENT_LABEL}.plist"
 LINUX_SERVICE_FILENAME = "screenqr.service"
@@ -108,14 +111,14 @@ def get_linux_desktop_entry_path(home_dir: Path | None = None) -> Path:
 
 
 def render_macos_plist(executable_cmd: list[str]) -> str:
-    """Render a valid macOS LaunchAgent XML plist (`RunAtLoad=true`, `KeepAlive=true`)."""
+    """Render a valid macOS LaunchAgent XML plist (`RunAtLoad`, `KeepAlive`, `Background`)."""
     cmd = _validate_executable_cmd(executable_cmd)
     payload = {
         "Label": MACOS_LAUNCH_AGENT_LABEL,
         "ProgramArguments": cmd,
         "RunAtLoad": True,
         "KeepAlive": True,
-        "ProcessType": "Interactive",
+        "ProcessType": "Background",
         "ThrottleInterval": 5,
     }
     raw_bytes = plistlib.dumps(payload, fmt=plistlib.FMT_XML, sort_keys=True)
@@ -130,7 +133,7 @@ def _format_systemd_arg(arg: str) -> str:
 
 
 def render_linux_systemd_unit(executable_cmd: list[str]) -> str:
-    """Render a systemd user service unit with automatic crash restart."""
+    """Render a low-overhead systemd user service unit with unlimited crash recovery."""
     cmd = _validate_executable_cmd(executable_cmd)
     exec_start = " ".join(_format_systemd_arg(part) for part in cmd)
     lines = [
@@ -138,12 +141,15 @@ def render_linux_systemd_unit(executable_cmd: list[str]) -> str:
         "Description=ScreenQR - Instant On-Screen QR Code Scanner",
         "After=graphical-session.target",
         "PartOf=graphical-session.target",
+        "StartLimitIntervalSec=0",
         "",
         "[Service]",
         "Type=simple",
         f"ExecStart={exec_start}",
         "Restart=always",
-        "RestartSec=2",
+        "RestartSec=3",
+        "Nice=5",
+        "MemoryHigh=96M",
         "Environment=PYTHONUNBUFFERED=1",
         "",
         "[Install]",
@@ -193,13 +199,32 @@ def render_linux_desktop_entry(executable_cmd: list[str]) -> str:
     return "\n".join(lines)
 
 
-def render_windows_task_xml(executable_cmd: list[str]) -> str:
-    """Render a per-user Windows Task Scheduler 1.2 XML with `<RestartOnFailure>`.
+def _build_windows_watchdog_cmd(executable_cmd: list[str]) -> list[str]:
+    """Ensure the Windows watchdog invokes ScreenQR with `--ensure-running`.
 
-    Configured with `InteractiveToken` and `LeastPrivilege` so it runs cleanly
-    under the current user session without requiring UAC elevation.
+    If ScreenQR is already alive (e.g., launched via HKCU Run `--tray`),
+    `--ensure-running` exits silently in <30ms with code 0 and zero UI popup.
     """
     cmd = _validate_executable_cmd(executable_cmd)
+    if "--ensure-running" in cmd[1:]:
+        return list(cmd)
+    if "--tray" in cmd[1:]:
+        return [
+            cmd[0],
+            *("--ensure-running" if part == "--tray" else part for part in cmd[1:]),
+        ]
+    return [*cmd, "--ensure-running"]
+
+
+def render_windows_task_xml(executable_cmd: list[str]) -> str:
+    """Render a per-user Windows Task Scheduler 1.2 XML for `ScreenQR-Watchdog`.
+
+    Configured with `InteractiveToken` and `LeastPrivilege` (zero UAC), a
+    5-second delayed `<LogonTrigger>` with an indefinite `PT5M` health-check
+    `<Repetition>` invoking `--ensure-running`, `BelowNormal` priority (`7`),
+    battery-safe execution, and `<RestartOnFailure>` crash recovery.
+    """
+    cmd = _build_windows_watchdog_cmd(executable_cmd)
     program = cmd[0]
     arguments = subprocess.list2cmdline(cmd[1:]) if len(cmd) > 1 else ""
 
@@ -216,11 +241,20 @@ def render_windows_task_xml(executable_cmd: list[str]) -> str:
     task = _el(None, "Task", version="1.2")
 
     reg_info = _el(task, "RegistrationInfo")
-    _el(reg_info, "Description", "ScreenQR automatic startup and crash-recovery watchdog")
+    _el(reg_info, "Author", APP_NAME)
+    _el(
+        reg_info,
+        "Description",
+        "Starts ScreenQR silently on logon, verifies it stays alive every 5 minutes (--ensure-running), and restarts automatically after unexpected exits.",
+    )
 
     triggers = _el(task, "Triggers")
     logon = _el(triggers, "LogonTrigger")
+    repetition = _el(logon, "Repetition")
+    _el(repetition, "Interval", "PT5M")
+    _el(repetition, "StopAtDurationEnd", "false")
     _el(logon, "Enabled", "true")
+    _el(logon, "Delay", "PT5S")
 
     principals = _el(task, "Principals")
     principal = _el(principals, "Principal", id="Author")
@@ -234,10 +268,16 @@ def render_windows_task_xml(executable_cmd: list[str]) -> str:
     _el(settings, "AllowHardTerminate", "true")
     _el(settings, "StartWhenAvailable", "true")
     _el(settings, "RunOnlyIfNetworkAvailable", "false")
+    idle = _el(settings, "IdleSettings")
+    _el(idle, "StopOnIdleEnd", "false")
+    _el(idle, "RestartOnIdle", "false")
     _el(settings, "AllowStartOnDemand", "true")
     _el(settings, "Enabled", "true")
     _el(settings, "Hidden", "false")
+    _el(settings, "RunOnlyIfIdle", "false")
+    _el(settings, "WakeToRun", "false")
     _el(settings, "ExecutionTimeLimit", "PT0S")
+    _el(settings, "Priority", "7")
     restart = _el(settings, "RestartOnFailure")
     _el(restart, "Interval", "PT1M")
     _el(restart, "Count", "999")
@@ -322,11 +362,14 @@ def _win32_delete_run_value() -> bool:
 def _win32_query_scheduled_task() -> bool:
     if sys.platform != "win32":
         return False
-    try:
-        proc = _run_quiet(["schtasks", "/Query", "/TN", WINDOWS_TASK_NAME], timeout=3.0)
-        return proc.returncode == 0
-    except Exception:
-        return False
+    for task_name in (WINDOWS_TASK_NAME, *WINDOWS_LEGACY_TASK_NAMES):
+        try:
+            proc = _run_quiet(["schtasks", "/Query", "/TN", task_name], timeout=3.0)
+            if proc.returncode == 0:
+                return True
+        except Exception:
+            continue
+    return False
 
 
 def _win32_create_scheduled_task(cmd: list[str]) -> tuple[bool, str]:
@@ -345,7 +388,14 @@ def _win32_create_scheduled_task(cmd: list[str]) -> tuple[bool, str]:
             timeout=10.0,
         )
         if proc.returncode == 0:
-            return True, "Task Scheduler watchdog registered"
+            for legacy_name in WINDOWS_LEGACY_TASK_NAMES:
+                try:
+                    q_proc = _run_quiet(["schtasks", "/Query", "/TN", legacy_name], timeout=3.0)
+                    if q_proc.returncode == 0:
+                        _run_quiet(["schtasks", "/Delete", "/TN", legacy_name, "/F"], timeout=5.0)
+                except Exception:
+                    pass
+            return True, f"Task Scheduler watchdog '{WINDOWS_TASK_NAME}' registered"
         err = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
         return False, f"Task Scheduler skipped: {err}"
     except Exception as exc:
@@ -359,13 +409,18 @@ def _win32_create_scheduled_task(cmd: list[str]) -> tuple[bool, str]:
 
 
 def _win32_delete_scheduled_task() -> tuple[bool, str]:
-    try:
-        proc = _run_quiet(["schtasks", "/Delete", "/TN", WINDOWS_TASK_NAME, "/F"], timeout=5.0)
-        if proc.returncode == 0:
-            return True, "Task Scheduler entry removed"
-        return False, "No Task Scheduler entry present"
-    except Exception as exc:
-        return False, f"Task Scheduler cleanup skipped: {exc}"
+    removed_any = False
+    for task_name in (WINDOWS_TASK_NAME, *WINDOWS_LEGACY_TASK_NAMES):
+        try:
+            proc = _run_quiet(["schtasks", "/Delete", "/TN", task_name, "/F"], timeout=5.0)
+            if proc.returncode == 0:
+                removed_any = True
+        except Exception as exc:
+            if task_name == WINDOWS_TASK_NAME:
+                return False, f"Task Scheduler cleanup skipped: {exc}"
+    if removed_any:
+        return True, "Task Scheduler entry removed"
+    return False, "No Task Scheduler entry present"
 
 
 def _atomic_write_text(path: Path, content: str) -> None:
@@ -493,7 +548,11 @@ def enable_autostart(
         task_xml = render_windows_task_xml(cmd) if use_watchdog else ""
         mechanism = "hkcu_run+task_scheduler" if use_watchdog else "hkcu_run"
         if dry_run:
-            extra = " + Task Scheduler XML (<RestartOnFailure>)" if use_watchdog else ""
+            extra = (
+                f" + Task Scheduler '{WINDOWS_TASK_NAME}' XML (<RestartOnFailure>, PT5M --ensure-running)"
+                if use_watchdog
+                else ""
+            )
             return AutostartStatus(
                 supported=True,
                 enabled=True,

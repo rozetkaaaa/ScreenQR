@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import configparser
 from pathlib import Path
 import plistlib
+import re
+import subprocess
 import sys
 import threading
 import time
@@ -476,6 +479,7 @@ class TestAutostart:
             mock_task_del.assert_not_called()
 
     def test_windows_task_scheduler_xml_validity(self) -> None:
+        assert autostart.WINDOWS_TASK_NAME == "ScreenQR-Watchdog"
         xml_text = autostart.render_windows_task_xml(
             [r"C:\Program Files\ScreenQR & Tools\ScreenQR.exe", "--tray"]
         )
@@ -486,13 +490,46 @@ class TestAutostart:
         assert root.findtext("t:Principals/t:Principal/t:RunLevel", namespaces=ns) == "LeastPrivilege"
         assert root.findtext("t:Principals/t:Principal/t:LogonType", namespaces=ns) == "InteractiveToken"
         assert root.find("t:Triggers/t:LogonTrigger", namespaces=ns) is not None
+        assert root.findtext("t:Triggers/t:LogonTrigger/t:Enabled", namespaces=ns) == "true"
+        assert root.findtext("t:Triggers/t:LogonTrigger/t:Delay", namespaces=ns) == "PT5S"
+        assert root.findtext("t:Triggers/t:LogonTrigger/t:Repetition/t:Interval", namespaces=ns) == "PT5M"
+        assert (
+            root.findtext("t:Triggers/t:LogonTrigger/t:Repetition/t:StopAtDurationEnd", namespaces=ns)
+            == "false"
+        )
+        assert root.findtext("t:Settings/t:MultipleInstancesPolicy", namespaces=ns) == "IgnoreNew"
+        assert root.findtext("t:Settings/t:DisallowStartIfOnBatteries", namespaces=ns) == "false"
+        assert root.findtext("t:Settings/t:StopIfGoingOnBatteries", namespaces=ns) == "false"
+        assert root.findtext("t:Settings/t:StartWhenAvailable", namespaces=ns) == "true"
+        assert root.findtext("t:Settings/t:AllowStartOnDemand", namespaces=ns) == "true"
+        assert root.findtext("t:Settings/t:ExecutionTimeLimit", namespaces=ns) == "PT0S"
+        assert root.findtext("t:Settings/t:Priority", namespaces=ns) == "7"
         assert root.findtext("t:Settings/t:RestartOnFailure/t:Interval", namespaces=ns) == "PT1M"
         assert root.findtext("t:Settings/t:RestartOnFailure/t:Count", namespaces=ns) == "999"
         assert (
             root.findtext("t:Actions/t:Exec/t:Command", namespaces=ns)
             == r"C:\Program Files\ScreenQR & Tools\ScreenQR.exe"
         )
-        assert root.findtext("t:Actions/t:Exec/t:Arguments", namespaces=ns) == "--tray"
+        assert root.findtext("t:Actions/t:Exec/t:Arguments", namespaces=ns) == "--ensure-running"
+
+    @pytest.mark.parametrize(
+        ("cmd", "expected_args"),
+        [
+            ([r"C:\App\ScreenQR.exe", "--tray"], "--ensure-running"),
+            ([r"C:\App\.venv\Scripts\pythonw.exe", "-m", "screenqr", "--tray"], "-m screenqr --ensure-running"),
+            ([r"C:\App\ScreenQR.exe"], "--ensure-running"),
+            ([r"C:\App\ScreenQR.exe", "--ensure-running"], "--ensure-running"),
+            ([r"C:\App\ScreenQR.exe", "--tray", "--verbose"], "--ensure-running --verbose"),
+        ],
+    )
+    def test_windows_watchdog_command_normalization(
+        self, cmd: list[str], expected_args: str
+    ) -> None:
+        xml_text = autostart.render_windows_task_xml(cmd)
+        root = ET.fromstring(xml_text)
+        ns = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
+        assert root.findtext("t:Actions/t:Exec/t:Command", namespaces=ns) == cmd[0]
+        assert root.findtext("t:Actions/t:Exec/t:Arguments", namespaces=ns) == expected_args
 
     def test_get_autostart_status_host_and_overrides(self) -> None:
         host_status = autostart.get_autostart_status()
@@ -513,6 +550,8 @@ class TestAutostart:
         assert parsed["ProgramArguments"] == cmd
         assert parsed["RunAtLoad"] is True
         assert parsed["KeepAlive"] is True
+        assert parsed["ProcessType"] == "Background"
+        assert parsed["ThrottleInterval"] == 5
 
         # Dry run writes nothing
         dry = autostart.enable_autostart(
@@ -534,7 +573,10 @@ class TestAutostart:
         plist_file = autostart.get_macos_plist_path(tmp_path)
         assert st_on.enabled is True
         assert plist_file.is_file()
-        assert plistlib.loads(plist_file.read_bytes())["KeepAlive"] is True
+        written_plist = plistlib.loads(plist_file.read_bytes())
+        assert written_plist["KeepAlive"] is True
+        assert written_plist["ProcessType"] == "Background"
+        assert written_plist["ThrottleInterval"] == 5
 
         st_check = autostart.get_autostart_status(
             platform_override="darwin", home_dir=tmp_path
@@ -556,7 +598,18 @@ class TestAutostart:
         assert "[Install]" in unit
         assert 'ExecStart="/opt/Screen QR/bin/python3" -m screenqr --tray' in unit
         assert "Restart=always" in unit
-        assert "RestartSec=2" in unit
+        assert "RestartSec=3" in unit
+        assert "Nice=5" in unit
+        assert "MemoryHigh=96M" in unit
+        assert "StartLimitIntervalSec=0" in unit
+
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read_string(unit)
+        assert parser["Unit"]["StartLimitIntervalSec"] == "0"
+        assert parser["Service"]["Restart"] == "always"
+        assert parser["Service"]["RestartSec"] == "3"
+        assert parser["Service"]["Nice"] == "5"
+        assert parser["Service"]["MemoryHigh"] == "96M"
 
         desktop = autostart.render_linux_desktop_entry(cmd)
         assert "[Desktop Entry]" in desktop
@@ -623,3 +676,184 @@ class TestAutostart:
         for label, src in (("hotkeys.py", hotkeys_src), ("autostart.py", autostart_src)):
             assert "C:\\Users\\" not in src, f"Hardcoded user path found in {label}"
             assert "/Users/" not in src, f"Hardcoded macOS user path found in {label}"
+
+
+# ======================================================================
+# 5. Cross-OS Installer Templates & Windows install.ps1 Verification
+# ======================================================================
+
+
+class TestInstallerTemplatesAndScripts:
+    @staticmethod
+    def _repo_root() -> Path:
+        return Path(__file__).resolve().parents[1]
+
+    @staticmethod
+    def _extract_install_ps1_task_xml(ps1_text: str) -> str:
+        match = re.search(
+            r'\$xmlContent\s*=\s*@"\r?\n(<\?xml.*?</Task>)\r?\n"@',
+            ps1_text,
+            flags=re.DOTALL,
+        )
+        assert match is not None, "Could not locate embedded Task Scheduler XML in install.ps1"
+        sample_xml = match.group(1)
+        sample_xml = sample_xml.replace("$escapedUser", r"TESTHOST\TestUser")
+        sample_xml = sample_xml.replace("$escapedCmd", r"C:\Local\ScreenQR\ScreenQR.exe")
+        sample_xml = sample_xml.replace("$escapedArgs", "--ensure-running")
+        sample_xml = sample_xml.replace("$escapedDir", r"C:\Local\ScreenQR")
+        return sample_xml
+
+    def test_macos_plist_template_lf_and_background_qos(self) -> None:
+        plist_tpl = self._repo_root() / "installers" / "macos" / "com.screenqr.agent.plist.tpl"
+        raw = plist_tpl.read_bytes()
+        assert b"\r\n" not in raw, "com.screenqr.agent.plist.tpl must use pure LF endings"
+
+        parsed = plistlib.loads(raw)
+        assert parsed["Label"] == "com.screenqr.agent"
+        assert parsed["RunAtLoad"] is True
+        assert parsed["KeepAlive"] is True
+        assert parsed["ThrottleInterval"] == 5
+        assert parsed["ProcessType"] == "Background"
+        assert "--tray" in parsed["ProgramArguments"]
+
+    def test_linux_systemd_template_lf_and_resource_limits(self) -> None:
+        svc_tpl = self._repo_root() / "installers" / "linux" / "screenqr.service.tpl"
+        raw = svc_tpl.read_bytes()
+        assert b"\r\n" not in raw, "screenqr.service.tpl must use pure LF endings"
+
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read_string(raw.decode("utf-8"))
+        assert parser["Unit"]["StartLimitIntervalSec"] == "0"
+        assert parser["Service"]["Restart"] == "always"
+        assert parser["Service"]["RestartSec"] == "3"
+        assert parser["Service"]["Nice"] == "5"
+        assert parser["Service"]["MemoryHigh"] == "96M"
+
+    def test_windows_install_ps1_watchdog_xml_and_portability(self) -> None:
+        install_ps1 = self._repo_root() / "installers" / "windows" / "install.ps1"
+        text = install_ps1.read_text(encoding="utf-8")
+
+        assert "C:\\Users\\" not in text
+        assert "/Users/" not in text
+        assert '$LaunchTrayArgs = "--tray"' in text
+        assert '$LaunchWatchdogArgs = "--ensure-running"' in text
+        assert '$LaunchTrayArgs = "-m screenqr --tray"' in text
+        assert '$LaunchWatchdogArgs = "-m screenqr --ensure-running"' in text
+        assert '-Arguments $LaunchWatchdogArgs' in text
+
+        xml_text = self._extract_install_ps1_task_xml(text)
+        root = ET.fromstring(xml_text)
+        ns = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
+        assert root.attrib.get("version") == "1.2"
+        assert root.findtext("t:Triggers/t:LogonTrigger/t:Enabled", namespaces=ns) == "true"
+        assert root.findtext("t:Triggers/t:LogonTrigger/t:Delay", namespaces=ns) == "PT5S"
+        assert root.findtext("t:Triggers/t:LogonTrigger/t:Repetition/t:Interval", namespaces=ns) == "PT5M"
+        assert (
+            root.findtext("t:Triggers/t:LogonTrigger/t:Repetition/t:StopAtDurationEnd", namespaces=ns)
+            == "false"
+        )
+        assert root.findtext("t:Settings/t:MultipleInstancesPolicy", namespaces=ns) == "IgnoreNew"
+        assert root.findtext("t:Settings/t:DisallowStartIfOnBatteries", namespaces=ns) == "false"
+        assert root.findtext("t:Settings/t:StopIfGoingOnBatteries", namespaces=ns) == "false"
+        assert root.findtext("t:Settings/t:StartWhenAvailable", namespaces=ns) == "true"
+        assert root.findtext("t:Settings/t:AllowStartOnDemand", namespaces=ns) == "true"
+        assert root.findtext("t:Settings/t:ExecutionTimeLimit", namespaces=ns) == "PT0S"
+        assert root.findtext("t:Settings/t:Priority", namespaces=ns) == "7"
+        assert root.findtext("t:Settings/t:RestartOnFailure/t:Interval", namespaces=ns) == "PT1M"
+        assert root.findtext("t:Settings/t:RestartOnFailure/t:Count", namespaces=ns) == "999"
+        assert root.findtext("t:Actions/t:Exec/t:Arguments", namespaces=ns) == "--ensure-running"
+
+    @pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell AST & DryRun test")
+    def test_windows_install_ps1_powershell_ast_schema_and_dry_run(self, tmp_path: Path) -> None:
+        install_ps1 = self._repo_root() / "installers" / "windows" / "install.ps1"
+        ps_exe = "powershell.exe"
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+        # 1) Validate PowerShell AST (zero syntax/parse errors) and native Task Scheduler schema
+        autostart_xml = autostart.render_windows_task_xml(
+            [r"C:\Local\ScreenQR\ScreenQR.exe", "--tray"]
+        ).replace('encoding="UTF-8"', 'encoding="UTF-16"', 1)
+        install_xml = self._extract_install_ps1_task_xml(install_ps1.read_text(encoding="utf-8"))
+        auto_xml_file = tmp_path / "autostart_task.xml"
+        inst_xml_file = tmp_path / "install_task.xml"
+        auto_xml_file.write_bytes(autostart_xml.encode("utf-16"))
+        inst_xml_file.write_bytes(install_xml.encode("utf-16"))
+
+        ps_check = (
+            "$ErrorActionPreference='Stop';"
+            "$tokens=$null;$errors=$null;"
+            f"[void][System.Management.Automation.Language.Parser]::ParseFile('{install_ps1}', [ref]$tokens, [ref]$errors);"
+            "if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 2 };"
+            "$svc = New-Object -ComObject Schedule.Service; $svc.Connect();"
+            f"foreach ($f in @('{auto_xml_file}','{inst_xml_file}')) {{"
+            "  $xml = [System.IO.File]::ReadAllText($f, [System.Text.Encoding]::Unicode);"
+            "  $td = $svc.NewTask(0); $td.XmlText = $xml;"
+            "  $tr = $td.Triggers.Item(1);"
+            "  if ($tr.Delay -ne 'PT5S' -or $tr.Repetition.Interval -ne 'PT5M' -or $td.Settings.Priority -ne 7 -or $td.Settings.MultipleInstances -ne 2) {"
+            "    throw ('Unexpected Task Scheduler settings in ' + $f)"
+            "  }"
+            "};"
+            "Write-Output 'AST_AND_SCHEMA_OK'"
+        )
+        ast_proc = subprocess.run(
+            [ps_exe, "-NoProfile", "-Command", ps_check],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            creationflags=creationflags,
+        )
+        assert ast_proc.returncode == 0, f"AST/Schema check failed:\n{ast_proc.stdout}\n{ast_proc.stderr}"
+        assert "AST_AND_SCHEMA_OK" in ast_proc.stdout
+
+        # 2) Run install.ps1 -DryRun -NoStart and verify zero filesystem mutations
+        dry_target = tmp_path / "dry_install_dir"
+        dry_proc = subprocess.run(
+            [
+                ps_exe,
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(install_ps1),
+                "-DryRun",
+                "-NoStart",
+                "-InstallDir",
+                str(dry_target),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=25,
+            creationflags=creationflags,
+        )
+        assert dry_proc.returncode == 0, f"install.ps1 -DryRun failed:\n{dry_proc.stdout}\n{dry_proc.stderr}"
+        assert "[DRY-RUN COMPLETE]" in dry_proc.stdout
+        assert "--tray" in dry_proc.stdout
+        assert "--ensure-running" in dry_proc.stdout
+        assert "PT5M" in dry_proc.stdout
+        assert "ScreenQR-Watchdog" in dry_proc.stdout
+        assert not dry_target.exists()
+
+        # 3) Run install.ps1 -DryRun -NoStart -NoWatchdog
+        dry_nowd_target = tmp_path / "dry_nowd_dir"
+        nowd_proc = subprocess.run(
+            [
+                ps_exe,
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(install_ps1),
+                "-DryRun",
+                "-NoStart",
+                "-NoWatchdog",
+                "-InstallDir",
+                str(dry_nowd_target),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=25,
+            creationflags=creationflags,
+        )
+        assert nowd_proc.returncode == 0, f"install.ps1 -NoWatchdog failed:\n{nowd_proc.stdout}\n{nowd_proc.stderr}"
+        assert "Skipping Scheduled Task watchdog" in nowd_proc.stdout
+        assert not dry_nowd_target.exists()

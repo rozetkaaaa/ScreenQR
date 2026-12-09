@@ -3,6 +3,222 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
+// MARK: - Quiet Glass Appearance & Token Palette (design/tokens.json v1.2.0)
+
+public enum AppAppearanceMode: String, Codable, CaseIterable, Sendable {
+    case system
+    case dark
+    case light
+
+    public var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .dark: return .dark
+        case .light: return .light
+        }
+    }
+
+    public var next: AppAppearanceMode {
+        switch self {
+        case .system: return .dark
+        case .dark: return .light
+        case .light: return .system
+        }
+    }
+
+    public var sfSymbol: String {
+        switch self {
+        case .system: return "circle.lefthalf.filled"
+        case .dark: return "moon.fill"
+        case .light: return "sun.max.fill"
+        }
+    }
+
+    public func accessibilityLabel(lang: AppLanguage) -> String {
+        switch (self, lang) {
+        case (.system, .ru): return "Тема: системная"
+        case (.system, .en): return "Theme: System"
+        case (.dark, .ru): return "Тема: тёмная"
+        case (.dark, .en): return "Theme: Dark"
+        case (.light, .ru): return "Тема: светлая"
+        case (.light, .en): return "Theme: Light"
+        }
+    }
+}
+
+/// Canonical ScreenQR Quiet Glass token palette synced with `design/tokens.json` (v1.2.0).
+public struct QuietGlassPalette: Sendable {
+    public let isDark: Bool
+    public let bgCanvas: Color
+    public let bgSurface: Color
+    public let bgElevated: Color
+    public let bgHover: Color
+    public let bgActive: Color
+    public let borderSubtle: Color
+    public let borderStrong: Color
+    public let textPrimary: Color
+    public let textSecondary: Color
+    public let textMuted: Color
+    public let ctaBg: Color
+    public let ctaBgHover: Color
+    public let ctaText: Color
+    public let accentSuccess: Color
+    public let accentSuccessSoft: Color
+    public let accentCaution: Color
+    public let accentCautionSoft: Color
+    public let accentCautionBorder: Color
+    public let accentDanger: Color
+    public let accentDangerSoft: Color
+    public let accentDangerBorder: Color
+    public let laserPrimary: Color
+    public let laserSecondary: Color
+    public let scrim: Color
+
+    public static func resolve(for colorScheme: ColorScheme) -> QuietGlassPalette {
+        colorScheme == .dark ? .dark : .light
+    }
+
+    public static let dark = QuietGlassPalette(
+        isDark: true,
+        bgCanvas: Color(quietGlassHex: 0x0C0D10),
+        bgSurface: Color(quietGlassHex: 0x13151A),
+        bgElevated: Color(quietGlassHex: 0x1A1D24),
+        bgHover: Color(quietGlassHex: 0x22262F),
+        bgActive: Color(quietGlassHex: 0x2A2F3A),
+        borderSubtle: Color(quietGlassHex: 0x242832),
+        borderStrong: Color(quietGlassHex: 0x343A46),
+        textPrimary: Color(quietGlassHex: 0xF3F4F6),
+        textSecondary: Color(quietGlassHex: 0x9CA3AF),
+        textMuted: Color(quietGlassHex: 0x6B7280),
+        ctaBg: Color(quietGlassHex: 0xF3F4F6),
+        ctaBgHover: Color(quietGlassHex: 0xFFFFFF),
+        ctaText: Color(quietGlassHex: 0x0C0D10),
+        accentSuccess: Color(quietGlassHex: 0x34D399),
+        accentSuccessSoft: Color(quietGlassHex: 0x102820),
+        accentCaution: Color(quietGlassHex: 0xFBBF24),
+        accentCautionSoft: Color(quietGlassHex: 0x241D0F),
+        accentCautionBorder: Color(quietGlassHex: 0x4A3916),
+        accentDanger: Color(quietGlassHex: 0xF87171),
+        accentDangerSoft: Color(quietGlassHex: 0x271316),
+        accentDangerBorder: Color(quietGlassHex: 0x542127),
+        laserPrimary: Color(quietGlassHex: 0x34D399),
+        laserSecondary: Color(quietGlassHex: 0x9CA3AF),
+        scrim: Color(quietGlassHex: 0x050608)
+    )
+
+    public static let light = QuietGlassPalette(
+        isDark: false,
+        bgCanvas: Color(quietGlassHex: 0xF7F8FA),
+        bgSurface: Color(quietGlassHex: 0xFFFFFF),
+        bgElevated: Color(quietGlassHex: 0xF1F3F6),
+        bgHover: Color(quietGlassHex: 0xE8EBF0),
+        bgActive: Color(quietGlassHex: 0xDDE1E8),
+        borderSubtle: Color(quietGlassHex: 0xE4E7EC),
+        borderStrong: Color(quietGlassHex: 0xCFD5DF),
+        textPrimary: Color(quietGlassHex: 0x111318),
+        textSecondary: Color(quietGlassHex: 0x4B5563),
+        textMuted: Color(quietGlassHex: 0x7C8594),
+        ctaBg: Color(quietGlassHex: 0x111318),
+        ctaBgHover: Color(quietGlassHex: 0x232732),
+        ctaText: Color(quietGlassHex: 0xFFFFFF),
+        accentSuccess: Color(quietGlassHex: 0x059669),
+        accentSuccessSoft: Color(quietGlassHex: 0xECFDF5),
+        accentCaution: Color(quietGlassHex: 0xD97706),
+        accentCautionSoft: Color(quietGlassHex: 0xFFFBEB),
+        accentCautionBorder: Color(quietGlassHex: 0xFDE68A),
+        accentDanger: Color(quietGlassHex: 0xDC2626),
+        accentDangerSoft: Color(quietGlassHex: 0xFEF2F2),
+        accentDangerBorder: Color(quietGlassHex: 0xFECACA),
+        laserPrimary: Color(quietGlassHex: 0x10B981),
+        laserSecondary: Color(quietGlassHex: 0x6B7280),
+        scrim: Color(quietGlassHex: 0x0C0D10)
+    )
+
+    public func riskAccent(for level: RiskLevel) -> Color {
+        switch level {
+        case .safe: return accentSuccess
+        case .caution: return accentCaution
+        case .danger: return accentDanger
+        }
+    }
+
+    public func riskSoftBackground(for level: RiskLevel) -> Color {
+        switch level {
+        case .safe: return accentSuccessSoft
+        case .caution: return accentCautionSoft
+        case .danger: return accentDangerSoft
+        }
+    }
+
+    public func riskBorder(for level: RiskLevel) -> Color {
+        switch level {
+        case .safe: return borderSubtle
+        case .caution: return accentCautionBorder
+        case .danger: return accentDangerBorder
+        }
+    }
+}
+
+private extension Color {
+    init(quietGlassHex hex: UInt32) {
+        let r = Double((hex >> 16) & 0xFF) / 255.0
+        let g = Double((hex >> 8) & 0xFF) / 255.0
+        let b = Double(hex & 0xFF) / 255.0
+        self.init(.sRGB, red: r, green: g, blue: b, opacity: 1.0)
+    }
+}
+
+/// Formats a single concise secondary line for a payload without ever repeating the hero domain/title.
+private func quietGlassSecondaryDetail(for payload: ParsedPayload) -> String? {
+    switch payload.kind {
+    case .url:
+        if payload.riskLevel == .danger && payload.actionURL == nil {
+            let snippet = payload.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (snippet.isEmpty || snippet == payload.title) ? nil : snippet
+        }
+        guard let comps = URLComponents(string: payload.raw) else {
+            return nil
+        }
+        var detail = comps.path
+        if let query = comps.percentEncodedQuery, !query.isEmpty {
+            detail += "?\(query)"
+        }
+        if let fragment = comps.percentEncodedFragment, !fragment.isEmpty {
+            detail += "#\(fragment)"
+        }
+        let cleaned = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.isEmpty || cleaned == "/" {
+            return nil
+        }
+        return cleaned
+
+    case .messenger:
+        if let handle = payload.fields["handle"], !handle.isEmpty {
+            if let host = URLComponents(string: payload.raw)?.host, !host.isEmpty {
+                return host
+            }
+            return nil
+        }
+        let sub = payload.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (sub.isEmpty || sub == payload.title) ? nil : sub
+
+    case .wifi:
+        let sub = payload.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return sub.isEmpty ? nil : sub
+
+    case .text:
+        if payload.displayRaw != payload.title {
+            return payload.displayRaw
+        }
+        let sub = payload.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return sub.isEmpty ? nil : sub
+
+    default:
+        let sub = payload.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (sub.isEmpty || sub == payload.title) ? nil : sub
+    }
+}
+
 // MARK: - View Model
 
 @MainActor
@@ -18,6 +234,9 @@ public final class ScreenQRViewModel: ObservableObject {
     @Published public var selectedTab: Tab = .scanner
     @Published public var language: AppLanguage {
         didSet { SharedHistoryStore.shared.language = language }
+    }
+    @Published public var appearanceMode: AppAppearanceMode {
+        didSet { UserDefaults.standard.set(appearanceMode.rawValue, forKey: "screenqr.appearance.mode") }
     }
     @Published public var autoCopyEnabled: Bool {
         didSet { SharedHistoryStore.shared.autoCopyEnabled = autoCopyEnabled }
@@ -55,6 +274,12 @@ public final class ScreenQRViewModel: ObservableObject {
     public init() {
         let store = SharedHistoryStore.shared
         self.language = store.language
+        if let savedMode = UserDefaults.standard.string(forKey: "screenqr.appearance.mode"),
+           let parsedMode = AppAppearanceMode(rawValue: savedMode) {
+            self.appearanceMode = parsedMode
+        } else {
+            self.appearanceMode = .system
+        }
         self.autoCopyEnabled = store.autoCopyEnabled
         self.saveSensitiveHistory = store.saveSensitiveHistory
         self.history = store.loadHistory()
@@ -84,6 +309,10 @@ public final class ScreenQRViewModel: ObservableObject {
         if !detections.isEmpty {
             payloads = detections.map { PayloadIntelligence.parse($0.rawText, lang: language) }
         }
+    }
+
+    public func cycleAppearance() {
+        appearanceMode = appearanceMode.next
     }
 
     // MARK: Deep Link Routing (screenqr://scan, screenqr://clipboard, screenqr://open?url=...)
@@ -196,8 +425,8 @@ public final class ScreenQRViewModel: ObservableObject {
                 UIPasteboard.general.string = first.raw
                 showToast(
                     language == .ru
-                        ? "Найдено QR: \(parsed.count) • Скопировано (\(Int(batch.elapsedMs.rounded())) мс)"
-                        : "Found \(parsed.count) QR • Copied (\(Int(batch.elapsedMs.rounded())) ms)"
+                        ? "Скопировано · \(Int(batch.elapsedMs.rounded())) мс"
+                        : "Copied · \(Int(batch.elapsedMs.rounded())) ms"
                 )
             }
             triggerHaptic(.success)
@@ -212,7 +441,7 @@ public final class ScreenQRViewModel: ObservableObject {
     public func copyPayload(_ payload: ParsedPayload) {
         UIPasteboard.general.string = payload.raw
         triggerHaptic(.success)
-        showToast(language == .ru ? "Скопировано в буфер обмена" : "Copied to clipboard")
+        showToast(language == .ru ? "Скопировано" : "Copied")
     }
 
     public func executePrimaryAction(for payload: ParsedPayload) {
@@ -269,7 +498,7 @@ public final class ScreenQRViewModel: ObservableObject {
     public func clearUnpinnedHistory() {
         SharedHistoryStore.shared.clearUnpinned()
         reloadHistory()
-        showToast(language == .ru ? "История очищена (закреплённые сохранены)" : "History cleared (pinned kept)")
+        showToast(language == .ru ? "История очищена" : "History cleared")
     }
 
     public func openIOSSettings() {
@@ -285,13 +514,13 @@ public final class ScreenQRViewModel: ObservableObject {
     }
 
     private func showToast(_ text: String) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
             toastBanner = text
         }
         Task {
-            try? await Task.sleep(nanoseconds: 2_800_000_000)
+            try? await Task.sleep(nanoseconds: 2_400_000_000)
             if toastBanner == text {
-                withAnimation(.easeOut(duration: 0.25)) {
+                withAnimation(.easeOut(duration: 0.22)) {
                     toastBanner = nil
                 }
             }
@@ -304,22 +533,24 @@ public final class ScreenQRViewModel: ObservableObject {
     }
 }
 
-// MARK: - Main Dark-Glass Dashboard View
+// MARK: - Main Quiet Glass Apple HIG Dashboard View
 
 public struct ContentView: View {
     @ObservedObject var viewModel: ScreenQRViewModel
     @StateObject private var updateChecker = UpdateChecker()
     @State private var photoPickerItem: PhotosPickerItem?
+    @Environment(\.colorScheme) private var colorScheme
 
     public init(viewModel: ScreenQRViewModel) {
         self.viewModel = viewModel
     }
 
     private var ru: Bool { viewModel.language == .ru }
+    private var palette: QuietGlassPalette { QuietGlassPalette.resolve(for: colorScheme) }
 
     public var body: some View {
         ZStack(alignment: .top) {
-            backgroundGradient.ignoresSafeArea()
+            palette.bgCanvas.ignoresSafeArea()
 
             VStack(spacing: 0) {
                 headerBar
@@ -341,14 +572,14 @@ public struct ContentView: View {
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 32)
+                    .padding(.top, 14)
+                    .padding(.bottom, 36)
                 }
             }
 
             if let toast = viewModel.toastBanner {
                 toastPill(toast)
-                    .padding(.top, 12)
+                    .padding(.top, 10)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .zIndex(10)
             }
@@ -386,72 +617,69 @@ public struct ContentView: View {
         }
     }
 
-    // MARK: Visual Foundation
-
-    private var backgroundGradient: some View {
-        ZStack {
-            Color(red: 0.04, green: 0.05, blue: 0.09)
-            RadialGradient(
-                colors: [Color.cyan.opacity(0.22), Color.clear],
-                center: .topLeading,
-                startRadius: 20,
-                endRadius: 340
-            )
-            RadialGradient(
-                colors: [Color.teal.opacity(0.16), Color.clear],
-                center: .bottomTrailing,
-                startRadius: 30,
-                endRadius: 380
-            )
-        }
-    }
+    // MARK: Quiet Header & Linear Segmented Control
 
     private var headerBar: some View {
         HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.cyan, Color.teal],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
+            ZStack(alignment: .bottomTrailing) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(palette.bgSurface)
+                    .frame(width: 36, height: 36)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(palette.borderSubtle, lineWidth: 1)
                     )
-                    .frame(width: 40, height: 40)
                 Image(systemName: "qrcode.viewfinder")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.black)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(palette.textPrimary)
+                    .frame(width: 36, height: 36)
+                Circle()
+                    .fill(palette.accentSuccess)
+                    .frame(width: 6, height: 6)
+                    .offset(x: -5, y: -5)
             }
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text("ScreenQR")
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(.white)
-                    Text("v\(updateChecker.currentVersion)")
-                        .font(.caption2.monospaced().weight(.semibold))
-                        .foregroundStyle(.cyan.opacity(0.9))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.cyan.opacity(0.14), in: Capsule())
-                }
-                Text(ru ? "Мгновенный QR-сканер экрана • Vision" : "Instant Screen QR • Apple Vision")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.65))
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("ScreenQR")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(palette.textPrimary)
+                Text("v\(updateChecker.currentVersion)")
+                    .font(.caption2.monospaced().weight(.medium))
+                    .foregroundStyle(palette.textMuted)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(palette.bgElevated, in: Capsule())
+                    .overlay(Capsule().stroke(palette.borderSubtle, lineWidth: 1))
             }
 
             Spacer()
 
-            Button {
-                viewModel.toggleLanguage()
-            } label: {
-                Text(ru ? "RU" : "EN")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.cyan)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Color.cyan.opacity(0.45), lineWidth: 1))
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        viewModel.cycleAppearance()
+                    }
+                } label: {
+                    Image(systemName: viewModel.appearanceMode.sfSymbol)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                        .frame(width: 32, height: 30)
+                        .background(palette.bgSurface, in: Capsule())
+                        .overlay(Capsule().stroke(palette.borderSubtle, lineWidth: 1))
+                }
+                .accessibilityLabel(viewModel.appearanceMode.accessibilityLabel(lang: viewModel.language))
+
+                Button {
+                    viewModel.toggleLanguage()
+                } label: {
+                    Text(ru ? "RU" : "EN")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.textSecondary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(palette.bgSurface, in: Capsule())
+                        .overlay(Capsule().stroke(palette.borderSubtle, lineWidth: 1))
+                }
             }
         }
         .padding(.horizontal, 16)
@@ -459,16 +687,16 @@ public struct ContentView: View {
     }
 
     private var segmentedTabs: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
             tabButton(.scanner, icon: "qrcode.viewfinder", title: ru ? "Сканер" : "Scan")
-            tabButton(.triggers, icon: "hand.tap.fill", title: ru ? "Триггеры" : "Instant Setup")
-            tabButton(.history, icon: "clock.arrow.circlepath", title: ru ? "История" : "History")
+            tabButton(.triggers, icon: "hand.tap", title: ru ? "Триггеры" : "Triggers")
+            tabButton(.history, icon: "clock", title: ru ? "История" : "History")
         }
         .padding(4)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(palette.bgElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.white.opacity(0.10), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(palette.borderSubtle, lineWidth: 1)
         )
         .padding(.horizontal, 16)
         .padding(.bottom, 6)
@@ -477,7 +705,7 @@ public struct ContentView: View {
     private func tabButton(_ tab: ScreenQRViewModel.Tab, icon: String, title: String) -> some View {
         let active = (viewModel.selectedTab == tab)
         return Button {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
                 viewModel.selectedTab = tab
             }
             if tab == .history {
@@ -486,100 +714,117 @@ public struct ContentView: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.caption.weight(.semibold))
+                    .font(.caption.weight(.medium))
                 Text(title)
-                    .font(.caption.weight(.semibold))
+                    .font(.caption.weight(active ? .semibold : .medium))
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
-            .foregroundStyle(active ? .black : .white.opacity(0.75))
+            .padding(.vertical, 8)
+            .foregroundStyle(active ? palette.textPrimary : palette.textSecondary)
             .background(
-                active
-                    ? AnyShapeStyle(LinearGradient(colors: [.cyan, .teal], startPoint: .leading, endPoint: .trailing))
-                    : AnyShapeStyle(Color.clear),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                active ? palette.bgSurface : Color.clear,
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(active ? palette.borderSubtle : Color.clear, lineWidth: 1)
+            )
+            .shadow(color: active && !palette.isDark ? Color.black.opacity(0.05) : .clear, radius: 2, y: 1)
         }
+        .buttonStyle(.plain)
     }
 
     // MARK: Tab 1 — Scanner Dashboard
 
     private var scannerSection: some View {
         VStack(spacing: 14) {
-            // Dual Hero Action Buttons
+            // Calm Dual Capture Surface
             HStack(spacing: 12) {
                 Button {
                     Task { await viewModel.scanClipboard() }
                 } label: {
-                    VStack(spacing: 8) {
-                        Image(systemName: "doc.on.clipboard.fill")
-                            .font(.title2)
-                            .foregroundStyle(.cyan)
+                    VStack(spacing: 7) {
+                        Image(systemName: "doc.on.clipboard")
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
                         Text(ru ? "Из буфера" : "Clipboard")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(palette.textPrimary)
                         Text(ru ? "Скриншот / текст" : "Image / text")
                             .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.6))
+                            .foregroundStyle(palette.textMuted)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 18)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(palette.bgSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(Color.cyan.opacity(0.35), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(palette.borderSubtle, lineWidth: 1)
                     )
                 }
+                .buttonStyle(.plain)
 
                 PhotosPicker(selection: $photoPickerItem, matching: .images, photoLibrary: .shared()) {
-                    VStack(spacing: 8) {
-                        Image(systemName: "photo.on.rectangle.angled")
-                            .font(.title2)
-                            .foregroundStyle(.teal)
-                        Text(ru ? "Скриншот / Фото" : "Pick Photo")
+                    VStack(spacing: 7) {
+                        Image(systemName: "photo.on.rectangle")
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
+                        Text(ru ? "Скриншот" : "Screenshot")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                        Text(ru ? "Без лишних прав" : "Private picker")
+                            .foregroundStyle(palette.textPrimary)
+                        Text(ru ? "Выбрать фото" : "Private picker")
                             .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.6))
+                            .foregroundStyle(palette.textMuted)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 18)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(palette.bgSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(Color.teal.opacity(0.35), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(palette.borderSubtle, lineWidth: 1)
                     )
                 }
+                .buttonStyle(.plain)
             }
 
             if viewModel.isScanning {
                 HStack(spacing: 10) {
-                    ProgressView().tint(.cyan)
-                    Text(ru ? "Apple Vision анализирует изображение..." : "Apple Vision scanning...")
+                    ProgressView()
+                        .tint(palette.textPrimary)
+                    Text(ru ? "Распознавание Apple Vision..." : "Decoding with Apple Vision...")
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(palette.textSecondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(14)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                .background(palette.bgSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(palette.borderSubtle, lineWidth: 1)
+                )
             }
 
             if let status = viewModel.statusMessage {
-                HStack(spacing: 10) {
-                    Image(systemName: "info.circle.fill").foregroundStyle(.orange)
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "info.circle")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.textSecondary)
+                        .padding(.top, 1)
                     Text(status)
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.9))
+                        .foregroundStyle(palette.textSecondary)
                     Spacer()
                 }
                 .padding(14)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.orange.opacity(0.35), lineWidth: 1))
+                .background(palette.bgSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(palette.borderSubtle, lineWidth: 1)
+                )
             }
 
-            // Annotated Screenshot Preview with Laser Bounding Boxes
+            // Annotated Screenshot Preview with Thin Emerald Laser Brackets
             if let img = viewModel.lastImage {
                 QRAnnotatedImageCard(
                     image: img,
@@ -590,7 +835,7 @@ public struct ContentView: View {
                 )
             }
 
-            // Decoded Payload Cards
+            // Decoded Payload Cards (Zero Domain Repetition)
             if !viewModel.payloads.isEmpty {
                 ForEach(Array(viewModel.payloads.enumerated()), id: \.element.id) { index, payload in
                     PayloadResultCard(
@@ -605,28 +850,31 @@ public struct ContentView: View {
                 emptyHeroHintCard
             }
 
-            // Preferences Strip
+            // Preferences Card
             glassCard {
                 VStack(spacing: 12) {
                     Toggle(isOn: $viewModel.autoCopyEnabled) {
                         Label(
-                            ru ? "Автокопирование в буфер обмена" : "Auto-copy decoded result",
+                            ru ? "Автокопирование результата" : "Auto-copy decoded result",
                             systemImage: "doc.on.clipboard"
                         )
                         .font(.subheadline)
+                        .foregroundStyle(palette.textPrimary)
                     }
-                    .tint(.cyan)
+                    .tint(palette.accentSuccess)
 
-                    Divider().overlay(Color.white.opacity(0.1))
+                    Divider()
+                        .overlay(palette.borderSubtle)
 
                     Toggle(isOn: $viewModel.saveSensitiveHistory) {
                         Label(
-                            ru ? "Сохранять 2FA/OTP ключи в историю" : "Store 2FA/OTP secrets in history",
+                            ru ? "Сохранять 2FA/OTP в историю" : "Store 2FA/OTP secrets in history",
                             systemImage: "lock.shield"
                         )
                         .font(.subheadline)
+                        .foregroundStyle(palette.textPrimary)
                     }
-                    .tint(.orange)
+                    .tint(palette.accentCaution)
                 }
             }
         }
@@ -634,36 +882,43 @@ public struct ContentView: View {
 
     private var emptyHeroHintCard: some View {
         glassCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Image(systemName: "bolt.shield.fill")
-                        .foregroundStyle(.cyan)
-                    Text(ru ? "Сканирование < 0.5с из любого приложения" : "< 0.5s Scanning From Any App")
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(palette.accentSuccess)
+                        .frame(width: 6, height: 6)
+                    Text(ru ? "Мгновенный скан из любого приложения" : "Instant Scan From Any App")
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.textPrimary)
                 }
+
                 Text(
                     ru
-                        ? "Настройте двойной стук по задней крышке (Back Tap), кнопку действия или iOS 18 Control Center во вкладке «Триггеры» — срабатывает мгновенно и сохраняется после каждой перезагрузки iPhone."
-                        : "Set up Back Tap, Action Button, or iOS 18 Control Center in the Instant Setup tab — triggers from any app and survives every iPhone reboot forever."
+                        ? "Настройте Back Tap, кнопку действия или Пункт управления iOS 18 — срабатывает за полсекунды и сохраняется после каждой перезагрузки iPhone."
+                        : "Set up Back Tap, Action Button, or iOS 18 Control Center — decodes in under 0.5s and persists across every iPhone reboot."
                 )
                 .font(.footnote)
-                .foregroundStyle(.white.opacity(0.75))
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 10) {
                     Button {
-                        withAnimation { viewModel.selectedTab = .triggers }
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
+                            viewModel.selectedTab = .triggers
+                        }
                     } label: {
-                        Label(ru ? "Настроить за 30 сек" : "30-Sec Setup", systemImage: "arrow.right.circle.fill")
+                        Text(ru ? "Настроить триггеры" : "Set Up Triggers")
                             .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(Color.cyan, in: Capsule())
-                            .foregroundStyle(.black)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .background(palette.ctaBg, in: Capsule())
+                            .foregroundStyle(palette.ctaText)
                     }
+                    .buttonStyle(.plain)
 
                     if #available(iOS 16.0, *) {
                         ShortcutsLink()
-                            .shortcutsLinkStyle(.darkOutline)
+                            .shortcutsLinkStyle(palette.isDark ? .darkOutline : .lightOutline)
                     }
                 }
             }
@@ -676,98 +931,103 @@ public struct ContentView: View {
         VStack(spacing: 14) {
             glassCard {
                 HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.title2)
-                        .foregroundStyle(.green)
+                    Circle()
+                        .fill(palette.accentSuccess)
+                        .frame(width: 8, height: 8)
+                        .padding(.top, 5)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(ru ? "Работает после каждой перезагрузки iOS" : "Survives Every iOS Reboot Forever")
-                            .font(.subheadline.weight(.bold))
+                        Text(ru ? "Работает после перезагрузки iOS" : "Persists Across Every iOS Reboot")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(palette.textPrimary)
                         Text(
                             ru
-                                ? "iOS запрещает скрытый захват экрана в фоне, поэтому ScreenQR использует системные триггеры Apple: Back Tap, Кнопка действия, Пункт управления iOS 18 и Share Sheet — 100% локально и без слежки."
-                                : "iOS sandboxes silent background screen recording. ScreenQR pairs Apple Vision with native system triggers (Back Tap, Action Button, iOS 18 Control Center & Share Sheet) for <0.5s 100% offline scanning."
+                                ? "Системные триггеры Apple (Back Tap, Кнопка действия, Пункт управления и Share Sheet) запускают Vision локально на устройстве — без фонового расхода батареи."
+                                : "Native Apple triggers (Back Tap, Action Button, Control Center & Share Sheet) run Apple Vision 100% locally with zero background battery drain."
                         )
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
 
             triggerChecklistCard(
                 stepNumber: "1",
-                title: ru ? "Касание задней панели (Back Tap)" : "Back Tap (All iPhones 8+)",
-                badge: ru ? "Хит • < 0.5с" : "Best • < 0.5s",
+                title: ru ? "Касание задней панели" : "Back Tap",
+                badge: ru ? "Все iPhone 8+" : "All iPhones 8+",
                 steps: ru
                     ? [
-                        "Откройте «Команды» -> добавьте быструю команду ScreenQR (Снимок экрана -> Scan Screen QR).",
-                        "Откройте Настройки -> Универсальный доступ -> Касание -> Касание задней панели.",
-                        "Выберите «Двойное касание» -> «ScreenQR»."
+                        "Откройте «Команды» и проверьте команду ScreenQR.",
+                        "Настройки -> Универсальный доступ -> Касание -> Касание задней панели.",
+                        "Назначьте «ScreenQR» на Двойное или Тройное касание."
                     ]
                     : [
-                        "Open Apple Shortcuts -> confirm the ScreenQR shortcut (Take Screenshot -> Scan Screen QR).",
+                        "Confirm the ScreenQR shortcut in Apple Shortcuts.",
                         "Open Settings -> Accessibility -> Touch -> Back Tap.",
-                        "Pick Double Tap -> select \"ScreenQR\"."
+                        "Assign \"ScreenQR\" to Double Tap or Triple Tap."
                     ],
                 isChecked: $viewModel.checklistBackTapDone
             )
 
             triggerChecklistCard(
                 stepNumber: "2",
-                title: ru ? "Кнопка действия (Action Button)" : "Action Button (iPhone 15 Pro / 16+)",
-                badge: "1-Click Hardware",
+                title: ru ? "Кнопка действия" : "Action Button",
+                badge: "15 Pro / 16+",
                 steps: ru
                     ? [
                         "Откройте Настройки -> Кнопка действия.",
-                        "Пролистайте до пункта «Быстрая команда».",
-                        "Выберите «ScreenQR» — теперь зажатие боковой кнопки мгновенно считывает QR с экрана."
+                        "Свайпните до раздела «Быстрая команда».",
+                        "Выберите «ScreenQR» для сканирования удержанием кнопки."
                     ]
                     : [
                         "Open Settings -> Action Button.",
                         "Swipe to \"Shortcut\".",
-                        "Select \"ScreenQR\" — holding the side button instantly decodes any QR on screen."
+                        "Pick \"ScreenQR\" to decode on-screen QR with a single hold."
                     ],
                 isChecked: $viewModel.checklistActionButtonDone
             )
 
             triggerChecklistCard(
                 stepNumber: "3",
-                title: ru ? "Пункт управления iOS 18 и Share Sheet" : "iOS 18 Control Center & Share Sheet",
+                title: ru ? "Пункт управления и Share Sheet" : "Control Center & Share Sheet",
                 badge: "iOS 16–18",
                 steps: ru
                     ? [
-                        "Share Sheet (везде): сделайте скриншот -> нажмите миниатюру -> Поделиться -> ScreenQR.",
-                        "iOS 18 Пункт управления: свайп сверху-справа -> «+» -> «Добавить элемент» -> ScreenQR."
+                        "iOS 18: свайп сверху-справа -> «+» -> «Добавить элемент» -> ScreenQR.",
+                        "Share Sheet: скриншот -> миниатюра -> Поделиться -> ScreenQR."
                     ]
                     : [
-                        "Share Sheet (all iOS): take a screenshot -> tap preview -> Share -> ScreenQR.",
-                        "iOS 18 Control Center: swipe top-right -> '+' -> Add a Control -> ScreenQR."
+                        "iOS 18: swipe top-right -> '+' -> Add a Control -> ScreenQR.",
+                        "Share Sheet: take a screenshot -> tap preview -> Share -> ScreenQR."
                     ],
                 isChecked: $viewModel.checklistControlCenterDone
             )
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Button {
                     viewModel.openShortcutsApp()
                 } label: {
-                    Label(ru ? "Открыть «Команды»" : "Open Shortcuts", systemImage: "square.stack.3d.up.fill")
+                    Label(ru ? "Команды" : "Shortcuts", systemImage: "square.stack.3d.up")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .background(Color.cyan, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .foregroundStyle(.black)
+                        .background(palette.ctaBg, in: Capsule())
+                        .foregroundStyle(palette.ctaText)
                 }
+                .buttonStyle(.plain)
 
                 Button {
                     viewModel.openIOSSettings()
                 } label: {
-                    Label(ru ? "Настройки iOS" : "iOS Settings", systemImage: "gearshape.fill")
+                    Label(ru ? "Настройки" : "Settings", systemImage: "gearshape")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.18), lineWidth: 1))
-                        .foregroundStyle(.white)
+                        .background(palette.bgSurface, in: Capsule())
+                        .overlay(Capsule().stroke(palette.borderSubtle, lineWidth: 1))
+                        .foregroundStyle(palette.textPrimary)
                 }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -780,41 +1040,45 @@ public struct ContentView: View {
         isChecked: Binding<Bool>
     ) -> some View {
         glassCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
                     Button {
-                        withAnimation(.spring(response: 0.25)) {
+                        withAnimation(.spring(response: 0.24)) {
                             isChecked.wrappedValue.toggle()
                         }
                     } label: {
                         Image(systemName: isChecked.wrappedValue ? "checkmark.circle.fill" : "circle")
-                            .font(.title3)
-                            .foregroundStyle(isChecked.wrappedValue ? .green : .cyan)
+                            .font(.system(size: 20))
+                            .foregroundStyle(isChecked.wrappedValue ? palette.accentSuccess : palette.textMuted)
                     }
+                    .buttonStyle(.plain)
 
                     Text("\(stepNumber). \(title)")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.textPrimary)
 
                     Spacer()
 
                     Text(badge)
-                        .font(.caption2.weight(.bold))
+                        .font(.caption2.weight(.medium))
                         .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.cyan.opacity(0.18), in: Capsule())
-                        .foregroundStyle(.cyan)
+                        .padding(.vertical, 3)
+                        .background(palette.bgElevated, in: Capsule())
+                        .overlay(Capsule().stroke(palette.borderSubtle, lineWidth: 1))
+                        .foregroundStyle(palette.textMuted)
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 7) {
                     ForEach(Array(steps.enumerated()), id: \.offset) { idx, line in
                         HStack(alignment: .top, spacing: 8) {
                             Text("\(idx + 1).")
-                                .font(.caption.monospacedDigit().weight(.bold))
-                                .foregroundStyle(.teal)
+                                .font(.caption.monospacedDigit().weight(.medium))
+                                .foregroundStyle(palette.textMuted)
+                                .frame(width: 14, alignment: .leading)
                             Text(line)
                                 .font(.caption)
-                                .foregroundStyle(.white.opacity(0.82))
+                                .foregroundStyle(palette.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -827,39 +1091,54 @@ public struct ContentView: View {
     private var historySection: some View {
         VStack(spacing: 12) {
             HStack(spacing: 10) {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.5))
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.textMuted)
                     TextField(ru ? "Поиск по истории..." : "Search history...", text: $viewModel.searchQuery)
+                        .font(.subheadline)
+                        .foregroundStyle(palette.textPrimary)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                .background(palette.bgSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(palette.borderSubtle, lineWidth: 1)
+                )
 
                 if !viewModel.history.isEmpty {
                     Button {
                         viewModel.clearUnpinnedHistory()
                     } label: {
                         Image(systemName: "trash")
-                            .foregroundStyle(.red.opacity(0.9))
-                            .padding(10)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                            .font(.subheadline)
+                            .foregroundStyle(palette.textSecondary)
+                            .frame(width: 40, height: 40)
+                            .background(palette.bgSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(palette.borderSubtle, lineWidth: 1)
+                            )
                     }
+                    .buttonStyle(.plain)
                 }
             }
 
             if viewModel.filteredHistory.isEmpty {
                 glassCard {
                     VStack(spacing: 8) {
-                        Image(systemName: "clock.badge.questionmark")
-                            .font(.largeTitle)
-                            .foregroundStyle(.white.opacity(0.35))
+                        Image(systemName: "clock")
+                            .font(.title2)
+                            .foregroundStyle(palette.textMuted)
                         Text(ru ? "История пуста" : "No scan history yet")
                             .font(.subheadline.weight(.semibold))
-                        Text(ru ? "Сканы из приложения, Share Sheet и Быстрых команд появятся здесь." : "Scans from App, Share Extension, and Shortcuts appear here.")
+                            .foregroundStyle(palette.textPrimary)
+                        Text(ru ? "Сканы из приложения, Share Sheet и Команд появятся здесь." : "Scans from App, Share Extension, and Shortcuts appear here.")
                             .font(.caption)
-                            .foregroundStyle(.white.opacity(0.6))
+                            .foregroundStyle(palette.textSecondary)
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
@@ -867,29 +1146,38 @@ public struct ContentView: View {
                 }
             } else {
                 ForEach(viewModel.filteredHistory) { record in
+                    let secondaryLine = quietGlassSecondaryDetail(for: record.payload)
                     glassCard {
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 10) {
                             HStack(spacing: 10) {
                                 Image(systemName: record.payload.kind.sfSymbol)
-                                    .foregroundStyle(.cyan)
-                                    .frame(width: 28, height: 28)
-                                    .background(Color.cyan.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(palette.textSecondary)
+                                    .frame(width: 30, height: 30)
+                                    .background(palette.bgElevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .stroke(palette.borderSubtle, lineWidth: 1)
+                                    )
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 5) {
                                         if record.isPinned {
                                             Image(systemName: "pin.fill")
                                                 .font(.caption2)
-                                                .foregroundStyle(.yellow)
+                                                .foregroundStyle(palette.textSecondary)
                                         }
                                         Text(record.payload.title)
                                             .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(palette.textPrimary)
                                             .lineLimit(1)
                                     }
-                                    Text(record.payload.displayRaw)
-                                        .font(.caption.monospaced())
-                                        .foregroundStyle(.white.opacity(0.65))
-                                        .lineLimit(2)
+                                    if let secondaryLine {
+                                        Text(secondaryLine)
+                                            .font(.caption)
+                                            .foregroundStyle(palette.textSecondary)
+                                            .lineLimit(1)
+                                    }
                                 }
 
                                 Spacer()
@@ -899,38 +1187,52 @@ public struct ContentView: View {
                                 } label: {
                                     Image(systemName: record.isPinned ? "pin.slash" : "pin")
                                         .font(.caption)
-                                        .foregroundStyle(.yellow)
+                                        .foregroundStyle(palette.textMuted)
+                                        .padding(6)
                                 }
+                                .buttonStyle(.plain)
 
                                 Button {
                                     viewModel.deleteHistory(record)
                                 } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .font(.caption)
-                                        .foregroundStyle(.white.opacity(0.45))
+                                    Image(systemName: "xmark")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(palette.textMuted)
+                                        .padding(6)
                                 }
+                                .buttonStyle(.plain)
                             }
 
                             HStack(spacing: 10) {
+                                Text(record.payload.kind.displayName(lang: viewModel.language))
+                                    .font(.caption2)
+                                    .foregroundStyle(palette.textMuted)
+                                Text("·")
+                                    .font(.caption2)
+                                    .foregroundStyle(palette.textMuted)
                                 Text(record.timestamp, style: .relative)
                                     .font(.caption2)
-                                    .foregroundStyle(.white.opacity(0.45))
+                                    .foregroundStyle(palette.textMuted)
+
                                 Spacer()
+
                                 Button(ru ? "Копировать" : "Copy") {
                                     viewModel.copyPayload(record.payload)
                                 }
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.cyan)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(palette.textSecondary)
+                                .buttonStyle(.plain)
 
                                 if record.payload.actionURL != nil || record.payload.kind == .wifi {
                                     Button(record.payload.primaryLabel) {
                                         viewModel.executePrimaryAction(for: record.payload)
                                     }
                                     .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 4)
-                                    .background(Color.cyan.opacity(0.2), in: Capsule())
-                                    .foregroundStyle(.cyan)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 5)
+                                    .background(palette.ctaBg, in: Capsule())
+                                    .foregroundStyle(palette.ctaText)
+                                    .buttonStyle(.plain)
                                 }
                             }
                         }
@@ -940,25 +1242,27 @@ public struct ContentView: View {
         }
     }
 
+    // MARK: Clean UpdateChecker Banner
+
     private func updateAvailableBanner(_ info: UpdateReleaseInfo) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "arrow.down.circle.fill")
-                .font(.title3)
-                .foregroundStyle(.cyan)
+        HStack(spacing: 12) {
+            Circle()
+                .fill(palette.accentSuccess)
+                .frame(width: 7, height: 7)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(
                     ru
-                        ? "Доступна новая версия ScreenQR v\(info.latestVersion)"
-                        : "ScreenQR v\(info.latestVersion) is available"
+                        ? "Доступна версия \(info.latestVersion)"
+                        : "ScreenQR \(info.latestVersion) available"
                 )
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.white)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(palette.textPrimary)
 
                 if !info.releaseNotes.isEmpty {
                     Text(info.releaseNotes)
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(palette.textSecondary)
                         .lineLimit(2)
                 }
             }
@@ -970,12 +1274,13 @@ public struct ContentView: View {
                     UIApplication.shared.open(targetURL)
                 } label: {
                     Text(ru ? "Обновить" : "Update")
-                        .font(.caption2.weight(.bold))
-                        .padding(.horizontal, 10)
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 11)
                         .padding(.vertical, 6)
-                        .background(Color.cyan, in: Capsule())
-                        .foregroundStyle(.black)
+                        .background(palette.ctaBg, in: Capsule())
+                        .foregroundStyle(palette.ctaText)
                 }
+                .buttonStyle(.plain)
             }
 
             Button {
@@ -984,48 +1289,88 @@ public struct ContentView: View {
                 }
             } label: {
                 Image(systemName: "xmark")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(palette.textMuted)
                     .padding(6)
             }
+            .buttonStyle(.plain)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(palette.bgSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.cyan.opacity(0.42), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(palette.borderStrong, lineWidth: 1)
         )
     }
 
-    // MARK: Shared Glass Helpers
+    // MARK: Shared Quiet Glass Helpers
 
     private func glassCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
-            .padding(14)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(16)
+            .background(palette.bgSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(palette.borderSubtle, lineWidth: 1)
             )
     }
 
     private func toastPill(_ message: String) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.cyan)
+            Circle()
+                .fill(palette.accentSuccess)
+                .frame(width: 6, height: 6)
             Text(message)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(palette.textPrimary)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(Color.cyan.opacity(0.5), lineWidth: 1))
-        .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+        .padding(.vertical, 8)
+        .background(palette.bgElevated, in: Capsule())
+        .overlay(Capsule().stroke(palette.borderStrong, lineWidth: 1))
+        .shadow(color: Color.black.opacity(palette.isDark ? 0.35 : 0.12), radius: 10, y: 4)
     }
 }
 
-// MARK: - Annotated Screenshot Preview with Laser Bounding Boxes
+// MARK: - Thin Emerald Corner Laser Bracket Shape
+
+private struct QRLaserBracketShape: Shape {
+    var cornerLengthRatio: CGFloat = 0.28
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let len = max(8, min(rect.width, rect.height) * cornerLengthRatio)
+        let minX = rect.minX
+        let maxX = rect.maxX
+        let minY = rect.minY
+        let maxY = rect.maxY
+
+        // Top-left corner bracket
+        path.move(to: CGPoint(x: minX, y: minY + len))
+        path.addLine(to: CGPoint(x: minX, y: minY))
+        path.addLine(to: CGPoint(x: minX + len, y: minY))
+
+        // Top-right corner bracket
+        path.move(to: CGPoint(x: maxX - len, y: minY))
+        path.addLine(to: CGPoint(x: maxX, y: minY))
+        path.addLine(to: CGPoint(x: maxX, y: minY + len))
+
+        // Bottom-right corner bracket
+        path.move(to: CGPoint(x: maxX, y: maxY - len))
+        path.addLine(to: CGPoint(x: maxX, y: maxY))
+        path.addLine(to: CGPoint(x: maxX - len, y: maxY))
+
+        // Bottom-left corner bracket
+        path.move(to: CGPoint(x: minX + len, y: maxY))
+        path.addLine(to: CGPoint(x: minX, y: maxY))
+        path.addLine(to: CGPoint(x: minX, y: maxY - len))
+
+        return path
+    }
+}
+
+// MARK: - Annotated Screenshot Preview with Thin Emerald Laser Brackets
 
 public struct QRAnnotatedImageCard: View {
     public let image: UIImage
@@ -1033,20 +1378,37 @@ public struct QRAnnotatedImageCard: View {
     @Binding public var selectedIndex: Int
     public let elapsedMs: Double
     public let lang: AppLanguage
+    @Environment(\.colorScheme) private var colorScheme
+
+    public init(
+        image: UIImage,
+        detections: [QRDetectionResult],
+        selectedIndex: Binding<Int>,
+        elapsedMs: Double,
+        lang: AppLanguage
+    ) {
+        self.image = image
+        self.detections = detections
+        self._selectedIndex = selectedIndex
+        self.elapsedMs = elapsedMs
+        self.lang = lang
+    }
+
+    private var palette: QuietGlassPalette { QuietGlassPalette.resolve(for: colorScheme) }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label(
-                    lang == .ru ? "Найдено QR: \(detections.count)" : "Detected QR: \(detections.count)",
-                    systemImage: "viewfinder"
-                )
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.cyan)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(detections.isEmpty ? palette.textMuted : palette.accentSuccess)
+                    .frame(width: 6, height: 6)
+                Text(lang == .ru ? "Найдено QR: \(detections.count)" : "Detected QR: \(detections.count)")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(palette.textSecondary)
                 Spacer()
-                Text("\(Int(elapsedMs.rounded())) ms • Vision")
+                Text("\(Int(elapsedMs.rounded())) \(lang == .ru ? "мс" : "ms") · Vision")
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(palette.textMuted)
             }
 
             GeometryReader { geo in
@@ -1067,33 +1429,54 @@ public struct QRAnnotatedImageCard: View {
                         let rect = CGRect(
                             x: offsetX + det.boundingBox.x * fittedSize.width,
                             y: offsetY + det.boundingBox.y * fittedSize.height,
-                            width: max(18, det.boundingBox.width * fittedSize.width),
-                            height: max(18, det.boundingBox.height * fittedSize.height)
+                            width: max(22, det.boundingBox.width * fittedSize.width),
+                            height: max(22, det.boundingBox.height * fittedSize.height)
                         )
                         let isSelected = idx == selectedIndex
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(isSelected ? Color.cyan : Color.green.opacity(0.85), lineWidth: isSelected ? 3 : 2)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .fill((isSelected ? Color.cyan : Color.green).opacity(0.16))
-                            )
-                            .frame(width: rect.width, height: rect.height)
-                            .position(x: rect.midX, y: rect.midY)
-                            .onTapGesture {
-                                withAnimation(.spring(response: 0.25)) {
-                                    selectedIndex = idx
-                                }
+                        ZStack(alignment: .topLeading) {
+                            QRLaserBracketShape()
+                                .stroke(
+                                    isSelected ? palette.laserPrimary : palette.laserSecondary.opacity(0.85),
+                                    style: StrokeStyle(
+                                        lineWidth: isSelected ? 2.0 : 1.5,
+                                        lineCap: .round,
+                                        lineJoin: .round
+                                    )
+                                )
+                                .frame(width: rect.width, height: rect.height)
+
+                            if detections.count > 1 {
+                                Text("\(idx + 1)")
+                                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(isSelected ? palette.ctaText : palette.textPrimary)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(
+                                        isSelected ? palette.ctaBg : palette.bgSurface.opacity(0.9),
+                                        in: Capsule()
+                                    )
+                                    .overlay(Capsule().stroke(palette.borderSubtle, lineWidth: 1))
+                                    .offset(x: 4, y: -10)
                             }
+                        }
+                        .frame(width: rect.width, height: rect.height)
+                        .contentShape(Rectangle())
+                        .position(x: rect.midX, y: rect.midY)
+                        .onTapGesture {
+                            withAnimation(.spring(response: 0.24)) {
+                                selectedIndex = idx
+                            }
+                        }
                     }
                 }
             }
-            .frame(height: 220)
+            .frame(height: 216)
         }
-        .padding(14)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(16)
+        .background(palette.bgSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.cyan.opacity(0.25), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(palette.borderSubtle, lineWidth: 1)
         )
     }
 
@@ -1107,7 +1490,7 @@ public struct QRAnnotatedImageCard: View {
     }
 }
 
-// MARK: - Rich Payload Result Card
+// MARK: - Quiet Glass Payload Result Card (Zero Domain Repetition)
 
 public struct PayloadResultCard: View {
     public let payload: ParsedPayload
@@ -1115,102 +1498,144 @@ public struct PayloadResultCard: View {
     public let lang: AppLanguage
     public let onPrimary: () -> Void
     public let onCopy: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
-    private var riskColor: Color {
-        switch payload.riskLevel {
-        case .safe: return .green
-        case .caution: return .orange
-        case .danger: return .red
-        }
+    public init(
+        payload: ParsedPayload,
+        isHighlighted: Bool,
+        lang: AppLanguage,
+        onPrimary: @escaping () -> Void,
+        onCopy: @escaping () -> Void
+    ) {
+        self.payload = payload
+        self.isHighlighted = isHighlighted
+        self.lang = lang
+        self.onPrimary = onPrimary
+        self.onCopy = onCopy
     }
 
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: payload.kind.sfSymbol)
-                    .font(.headline)
-                    .foregroundStyle(riskColor)
-                    .frame(width: 36, height: 36)
-                    .background(riskColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
+    private var palette: QuietGlassPalette { QuietGlassPalette.resolve(for: colorScheme) }
+    private var secondaryLine: String? { quietGlassSecondaryDetail(for: payload) }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(payload.title)
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                    Text(payload.kind.displayName(lang: lang))
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.65))
-                }
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Row 1: Quiet Meta Header
+            HStack(spacing: 8) {
+                Image(systemName: payload.kind.sfSymbol)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(palette.textSecondary)
+
+                Text(payload.kind.displayName(lang: lang))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(palette.textSecondary)
 
                 Spacer()
 
-                Text(payload.riskLevel.badgeLabel(lang: lang))
-                    .font(.caption2.weight(.bold))
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .foregroundStyle(riskColor)
-                    .background(riskColor.opacity(0.16), in: Capsule())
+                if payload.riskLevel == .safe {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(palette.accentSuccess)
+                            .frame(width: 6, height: 6)
+                        Text(payload.riskLevel.badgeLabel(lang: lang))
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(palette.textMuted)
+                    }
+                } else {
+                    Text(payload.riskLevel.badgeLabel(lang: lang))
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .foregroundStyle(palette.riskAccent(for: payload.riskLevel))
+                        .background(palette.riskSoftBackground(for: payload.riskLevel), in: Capsule())
+                        .overlay(Capsule().stroke(palette.riskBorder(for: payload.riskLevel), lineWidth: 1))
+                }
             }
 
-            Text(payload.displayRaw)
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.88))
-                .textSelection(.enabled)
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.black.opacity(0.32), in: RoundedRectangle(cornerRadius: 10))
+            // Row 2: Hero Payload (Shown Once, Zero Repetition)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(payload.title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
 
-            if !payload.riskReasons.isEmpty {
+                if let secondaryLine {
+                    Text(secondaryLine)
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.textSecondary)
+                        .lineLimit(2)
+                        .textSelection(.enabled)
+                }
+            }
+
+            // Inline Security Shield Banner (Strictly Caution / Danger Only)
+            if payload.riskLevel != .safe && !payload.riskReasons.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(payload.riskReasons, id: \.self) { reason in
-                        Label(reason, systemImage: "exclamationmark.shield.fill")
+                        Label(reason, systemImage: "exclamationmark.shield")
                             .font(.caption)
-                            .foregroundStyle(riskColor)
+                            .foregroundStyle(palette.riskAccent(for: payload.riskLevel))
                     }
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(riskColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .background(
+                    palette.riskSoftBackground(for: payload.riskLevel),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(palette.riskBorder(for: payload.riskLevel), lineWidth: 1)
+                )
             }
 
-            HStack(spacing: 10) {
+            // Row 3: Monochrome Primary Pill CTA + Quiet Icon Actions
+            HStack(spacing: 8) {
                 Button(action: onPrimary) {
                     Text(payload.primaryLabel)
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 11)
                         .background(
-                            payload.riskLevel == .danger ? Color.red.opacity(0.85) : Color.cyan,
-                            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            payload.riskLevel == .danger ? palette.accentDangerSoft : palette.ctaBg,
+                            in: Capsule()
                         )
-                        .foregroundStyle(payload.riskLevel == .danger ? .white : .black)
+                        .overlay(
+                            Capsule().stroke(
+                                payload.riskLevel == .danger ? palette.accentDangerBorder : Color.clear,
+                                lineWidth: 1
+                            )
+                        )
+                        .foregroundStyle(payload.riskLevel == .danger ? palette.accentDanger : palette.ctaText)
                 }
+                .buttonStyle(.plain)
 
                 Button(action: onCopy) {
                     Image(systemName: "doc.on.clipboard")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 11))
-                        .foregroundStyle(.white)
+                        .font(.subheadline.weight(.medium))
+                        .frame(width: 42, height: 40)
+                        .background(palette.bgElevated, in: Capsule())
+                        .overlay(Capsule().stroke(palette.borderSubtle, lineWidth: 1))
+                        .foregroundStyle(palette.textPrimary)
                 }
+                .buttonStyle(.plain)
 
                 ShareLink(item: payload.raw) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 11))
-                        .foregroundStyle(.white)
+                        .font(.subheadline.weight(.medium))
+                        .frame(width: 42, height: 40)
+                        .background(palette.bgElevated, in: Capsule())
+                        .overlay(Capsule().stroke(palette.borderSubtle, lineWidth: 1))
+                        .foregroundStyle(palette.textPrimary)
                 }
+                .buttonStyle(.plain)
             }
         }
-        .padding(14)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(16)
+        .background(palette.bgSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(isHighlighted ? Color.cyan.opacity(0.65) : Color.white.opacity(0.10), lineWidth: isHighlighted ? 1.5 : 1)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(isHighlighted ? palette.borderStrong : palette.borderSubtle, lineWidth: 1)
         )
     }
 }

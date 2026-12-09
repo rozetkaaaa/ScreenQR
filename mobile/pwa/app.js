@@ -2,11 +2,12 @@
 'use strict';
 
 (() => {
-  const APP_VERSION = '1.1.0';
+  const APP_VERSION = '1.2.0';
   const RELEASES_FALLBACK_URL = 'https://github.com/rozetkaaaa/ScreenQR/releases/latest';
   const IOS_SHORTCUT_FALLBACK_URL = 'https://rozetkaaaa.github.io/ScreenQR/ios/ScreenQR-BackTap.shortcut';
   const VERSION_MANIFEST_URL = './version.json';
   const STORAGE_LANG_KEY = 'screenqr_lang';
+  const STORAGE_THEME_KEY = 'screenqr_theme';
   const STORAGE_HISTORY_KEY = 'screenqr_history_v1';
   const SHARE_CACHE_NAME = 'screenqr-share-inbox-v1';
   const SHARED_IMAGE_PATH = '/__screenqr_shared_image__';
@@ -21,20 +22,30 @@
     ru: {
       page_title: 'ScreenQR — Сканер QR с экрана',
       badge_local: '100% локально',
-      badge_pc_linked: 'ПК подключён',
+      badge_pc_linked: 'ПК',
       btn_install: 'Установить',
       btn_guide: 'iOS / Android',
       btn_history: 'История',
-      hero_title: 'QR с экрана — за долю секунды',
-      hero_sub: 'Скриншоты, буфер обмена, Share Sheet, захват экрана и камера. Без отправки на сервер.',
-      action_pick_file: 'Выбрать скриншот / фото',
+      btn_open_history_aria: 'История сканирований',
+      btn_open_guide_aria: 'Инструкция iOS и Android',
+      theme_to_light: 'Переключить на светлую тему',
+      theme_to_dark: 'Переключить на тёмную тему',
+      latency_unit: 'мс',
+      hero_title: 'Сканер QR с экрана',
+      hero_sub: '100% на устройстве · скриншоты, буфер, экран и камера',
+      drop_hero_title: 'Выбрать скриншот или вставить',
+      drop_hero_hint: 'PNG, JPG, WebP · перетащите сюда, Ctrl+V или «Поделиться»',
+      action_pick_file: 'Выбрать скриншот',
       action_pick_file_hint: 'PNG, JPG, WebP из галереи',
       action_paste: 'Вставить из буфера (Ctrl+V)',
+      action_paste_short: 'Вставить',
       action_paste_hint: 'Мгновенно из буфера обмена',
       action_screen: 'Захват экрана',
+      action_screen_short: 'Экран',
       action_screen_hint: 'Окно или вкладка в реальном времени',
       action_screen_unavail: 'См. гид iOS / Android',
       action_camera: 'Камера',
+      action_camera_short: 'Камера',
       action_camera_hint: 'Живой автофокус и мульти-QR',
       drop_zone_text: 'Перетащите скриншот сюда, нажмите Ctrl+V или используйте «Поделиться → ScreenQR»',
       drop_release: 'Отпустите скриншот для сканирования',
@@ -59,9 +70,9 @@
       btn_send_pc: 'Отправить на ПК',
       btn_share: 'Поделиться',
       empty_qr_title: 'QR-код не найден',
-      empty_qr_desc: 'Попробуйте обрезать скриншот ближе к коду, увеличить резкость или выбрать другое изображение.',
+      empty_qr_desc: 'Попробуйте обрезать скриншот ближе к коду или выбрать другое изображение.',
       btn_try_another: 'Выбрать другой скриншот',
-      footer_privacy: 'Все вычисления выполняются локально в браузере (BarcodeDetector + jsQR). Работает без интернета.',
+      footer_privacy: 'Локально в браузере (BarcodeDetector + jsQR) · работает офлайн',
       history_title: 'История сканирований',
       history_search_ph: 'Поиск по истории…',
       btn_clear_unpinned: 'Очистить',
@@ -84,7 +95,7 @@
       guide_desk_1_t: 'Молниеносная вставка (Ctrl+V / Cmd+V)',
       guide_desk_1_d: 'Сделайте снимок области экрана в буфер обмена и просто нажмите <code>Ctrl+V</code> (или <code>⌘V</code>) в любом месте этого окна.',
       guide_desk_2_t: 'Прямой захват окна или экрана',
-      guide_desk_2_d: 'Нажмите «Захват экрана» — выберите нужное окно, и ScreenQR автоматически найдёт QR-код в реальном времени.',
+      guide_desk_2_d: 'Нажмите «Экран» — выберите нужное окно, и ScreenQR автоматически найдёт QR-код в реальном времени.',
       guide_desk_3_t: 'Связка с десктопным ScreenQR',
       guide_desk_3_d: 'Если PWA открыт через CompanionServer с вашего ПК, появится кнопка «Отправить на ПК» для мгновенной передачи QR в буфер обмена компьютера.',
       risk_safe: 'Безопасно',
@@ -154,8 +165,8 @@
       fld_coords: 'Координаты',
       fld_host: 'Домен',
       fld_bank_id: 'ID банка',
-      footer_updates: 'Обновления и загрузки (v1.1.0)',
-      release_modal_title: 'ScreenQR v1.1.0 — Обновления и загрузки',
+      footer_updates: 'Обновления и загрузки (v1.2.0)',
+      release_modal_title: 'ScreenQR v1.2.0 — Обновления и загрузки',
       update_status_idle: 'Автообновление включено',
       update_status_checking: 'Проверка обновлений…',
       update_status_latest: 'Установлена последняя версия',
@@ -181,20 +192,30 @@
     en: {
       page_title: 'ScreenQR — On-Screen QR Scanner',
       badge_local: '100% local',
-      badge_pc_linked: 'PC linked',
+      badge_pc_linked: 'PC',
       btn_install: 'Install',
       btn_guide: 'iOS / Android',
       btn_history: 'History',
-      hero_title: 'Scan any QR off your screen in milliseconds',
-      hero_sub: 'Screenshots, clipboard, Share Sheet, screen capture, and camera. Zero server upload.',
-      action_pick_file: 'Pick screenshot / photo',
+      btn_open_history_aria: 'Scan history',
+      btn_open_guide_aria: 'iOS & Android setup guide',
+      theme_to_light: 'Switch to light theme',
+      theme_to_dark: 'Switch to dark theme',
+      latency_unit: 'ms',
+      hero_title: 'On-Screen QR Scanner',
+      hero_sub: '100% on-device · screenshots, clipboard, screen & camera',
+      drop_hero_title: 'Pick a screenshot or paste',
+      drop_hero_hint: 'PNG, JPG, WebP · drop file, Ctrl+V or Share Sheet',
+      action_pick_file: 'Choose screenshot',
       action_pick_file_hint: 'PNG, JPG, WebP from gallery',
       action_paste: 'Paste from clipboard (Ctrl+V)',
+      action_paste_short: 'Paste',
       action_paste_hint: 'Instant clipboard image decode',
       action_screen: 'Screen capture',
+      action_screen_short: 'Screen',
       action_screen_hint: 'Live window or tab capture',
       action_screen_unavail: 'See iOS / Android guide',
       action_camera: 'Camera',
+      action_camera_short: 'Camera',
       action_camera_hint: 'Live autofocus & multi-QR',
       drop_zone_text: 'Drop a screenshot here, press Ctrl+V, or use “Share → ScreenQR”',
       drop_release: 'Drop screenshot to scan',
@@ -219,9 +240,9 @@
       btn_send_pc: 'Send to PC',
       btn_share: 'Share',
       empty_qr_title: 'No QR code found',
-      empty_qr_desc: 'Try cropping closer to the QR code, reducing blur, or selecting another screenshot.',
+      empty_qr_desc: 'Try cropping closer to the QR code or selecting another screenshot.',
       btn_try_another: 'Pick another screenshot',
-      footer_privacy: 'All decoding runs 100% locally in your browser (BarcodeDetector + jsQR). Works completely offline.',
+      footer_privacy: 'Runs locally in your browser (BarcodeDetector + jsQR) · works offline',
       history_title: 'Scan History',
       history_search_ph: 'Search history…',
       btn_clear_unpinned: 'Clear',
@@ -244,7 +265,7 @@
       guide_desk_1_t: 'Instant clipboard paste (Ctrl+V / Cmd+V)',
       guide_desk_1_d: 'Copy any screen snip to clipboard and press <code>Ctrl+V</code> (or <code>⌘V</code>) anywhere on this page.',
       guide_desk_2_t: 'Direct window or screen capture',
-      guide_desk_2_d: 'Click “Screen capture” to pick a window or display — ScreenQR detects QR codes live.',
+      guide_desk_2_d: 'Click “Screen” to pick a window or display — ScreenQR detects QR codes live.',
       guide_desk_3_t: 'Desktop Companion link',
       guide_desk_3_d: 'When opened from desktop ScreenQR CompanionServer, a “Send to PC” button appears to push scanned QR text straight to your PC clipboard.',
       risk_safe: 'Safe',
@@ -314,8 +335,8 @@
       fld_coords: 'Coordinates',
       fld_host: 'Host',
       fld_bank_id: 'Bank ID',
-      footer_updates: 'Updates & Downloads (v1.1.0)',
-      release_modal_title: 'ScreenQR v1.1.0 — Updates & Downloads',
+      footer_updates: 'Updates & Downloads (v1.2.0)',
+      release_modal_title: 'ScreenQR v1.2.0 — Updates & Downloads',
       update_status_idle: 'Auto-update active',
       update_status_checking: 'Checking for updates…',
       update_status_latest: 'You are on the latest version',
@@ -361,6 +382,76 @@
 
   function pick(lang, ru, en) {
     return lang === 'en' ? en : ru;
+  }
+
+  // =========================================================================
+  // 1b. Quiet Glass Dark / Light Theme Switcher (prefers-color-scheme + localStorage)
+  // =========================================================================
+
+  function getSystemTheme() {
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+        return 'light';
+      }
+    } catch (_) {}
+    return 'dark';
+  }
+
+  function readSavedTheme() {
+    try {
+      const saved = localStorage.getItem(STORAGE_THEME_KEY);
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch (_) {}
+    return null;
+  }
+
+  let currentTheme = readSavedTheme() || getSystemTheme();
+
+  function updateThemeToggleUi() {
+    const isLight = currentTheme === 'light';
+    const sun = $('theme-icon-sun');
+    const moon = $('theme-icon-moon');
+    const btn = $('btn-theme-toggle');
+    if (sun) sun.hidden = isLight;
+    if (moon) moon.hidden = !isLight;
+    if (btn) {
+      const label = t(isLight ? 'theme_to_dark' : 'theme_to_light');
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+    }
+  }
+
+  function applyTheme(theme, opts = {}) {
+    currentTheme = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', currentTheme);
+    const meta = $('meta-theme-color');
+    if (meta) {
+      meta.setAttribute('content', currentTheme === 'light' ? '#F7F8FA' : '#0C0D10');
+    }
+    if (opts.persist) {
+      try { localStorage.setItem(STORAGE_THEME_KEY, currentTheme); } catch (_) {}
+    }
+    updateThemeToggleUi();
+    if (typeof state !== 'undefined' && state.sourceImage) {
+      renderPreviewCanvas();
+    }
+    return currentTheme;
+  }
+
+  function initThemeWatcher() {
+    try {
+      if (!window.matchMedia) return;
+      const mq = window.matchMedia('(prefers-color-scheme: light)');
+      const onChange = (e) => {
+        if (readSavedTheme()) return; // Respect manual override
+        applyTheme(e.matches ? 'light' : 'dark', { persist: false });
+      };
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', onChange);
+      } else if (typeof mq.addListener === 'function') {
+        mq.addListener(onChange);
+      }
+    } catch (_) {}
   }
 
   // =========================================================================
@@ -721,13 +812,13 @@
 
     let secLabel = security === 'nopass'
       ? pick(lang, 'Открытая сеть', 'Open network')
-      : `${security}${password ? pick(lang, ' • С паролем', ' • Password protected') : ''}`;
-    if (hidden) secLabel += pick(lang, ' • Скрытая', ' • Hidden');
+      : `${security}${password ? pick(lang, ' · С паролем', ' · Password protected') : ''}`;
+    if (hidden) secLabel += pick(lang, ' · Скрытая', ' · Hidden');
 
     return {
       kind: 'wifi',
       raw,
-      title: ssid ? `Wi-Fi: ${ssid}` : 'Wi-Fi',
+      title: ssid || 'Wi-Fi',
       subtitle: secLabel,
       primaryAction: password ? 'copy_wifi' : 'copy_text',
       primaryLabel: password
@@ -859,13 +950,15 @@
         'SBP link uses HTTP instead of HTTPS'));
     }
 
+    const fallbackTitle = isSub
+      ? pick(lang, 'Подписка СБП (НСПК)', 'SBP Subscription (NSPK)')
+      : pick(lang, 'Оплата по СБП (НСПК)', 'SBP Payment (NSPK)');
+
     return {
       kind: 'sbp',
       raw,
-      title: isSub
-        ? pick(lang, 'Подписка СБП (НСПК)', 'SBP Subscription (NSPK)')
-        : pick(lang, 'Оплата по СБП (НСПК)', 'SBP Payment (NSPK)'),
-      subtitle: amount ? `${amount} • ${host}` : host,
+      title: amount || fallbackTitle,
+      subtitle: amount ? `${host} · ${isSub ? pick(lang, 'Подписка СБП', 'SBP Subscription') : pick(lang, 'Оплата по СБП', 'SBP Payment')}` : host,
       primaryAction: 'open_sbp',
       primaryLabel: pick(lang, 'Открыть платёж СБП', 'Open SBP payment'),
       fields: { url: text, host, amount, bank_id: bankId },
@@ -1110,17 +1203,23 @@
     const assessed = assessUrlRisk(openUrl, lang);
 
     let host = '';
+    let pathSubtitle = '';
     try {
-      host = new URL(openUrl).hostname;
+      const parsed = new URL(openUrl);
+      host = parsed.hostname || '';
+      const rawPath = `${parsed.pathname || ''}${parsed.search || ''}${parsed.hash || ''}`;
+      if (host) {
+        pathSubtitle = rawPath && rawPath !== '/' ? truncate(rawPath, 72) : '';
+      }
     } catch (_) {
-      host = truncate(text, 40);
+      host = '';
     }
 
     return {
       kind: 'url',
       raw,
-      title: host || truncate(text, 48),
-      subtitle: truncate(text, 72),
+      title: host || truncate(text, 56),
+      subtitle: host ? pathSubtitle : '',
       primaryAction: 'open_url',
       primaryLabel: assessed.riskLevel === 'danger'
         ? pick(lang, 'Открыть опасную ссылку', 'Open risky link')
@@ -1834,7 +1933,11 @@
 
     const sx = w / (state.imageWidth || w);
     const sy = h / (state.imageHeight || h);
-    const lineScale = Math.max(1, Math.min(w, h) / 480);
+    const lineScale = Math.max(1, Math.min(w, h) / 520);
+    const isLight = currentTheme === 'light';
+    const laserPrimary = isLight ? '#10B981' : '#34D399';
+    const laserSecondary = isLight ? '#6B7280' : '#9CA3AF';
+    const showIndexBadges = state.detections.length > 1;
 
     state.detections.forEach((det, idx) => {
       const selected = idx === state.selectedIndex;
@@ -1846,10 +1949,7 @@
         height: det.bbox.height * sy,
       };
 
-      const accent = selected ? '#10B981' : '#22D3EE';
-      const fill = selected ? 'rgba(16, 185, 129, 0.16)' : 'rgba(34, 211, 238, 0.1)';
-
-      // Polygon fill + stroke
+      // Ultra-subtle polygon highlight + hairline perimeter
       ctx.save();
       ctx.beginPath();
       poly.forEach((pt, i) => {
@@ -1857,23 +1957,24 @@
         else ctx.lineTo(pt.x, pt.y);
       });
       ctx.closePath();
-      ctx.fillStyle = fill;
+      ctx.fillStyle = selected ? 'rgba(52, 211, 153, 0.06)' : 'rgba(156, 163, 175, 0.05)';
       ctx.fill();
-      ctx.lineWidth = (selected ? 3 : 2) * lineScale;
-      ctx.strokeStyle = accent;
+      ctx.lineWidth = Math.max(1, 1.15 * lineScale);
+      ctx.strokeStyle = selected ? 'rgba(52, 211, 153, 0.34)' : 'rgba(156, 163, 175, 0.4)';
       ctx.stroke();
 
-      // Corner brackets around bounding box
-      const pad = Math.round(4 * lineScale);
+      // Thin refined #34D399 laser corner brackets
+      const pad = Math.round(5 * lineScale);
       const bx = Math.max(2, box.x - pad);
       const by = Math.max(2, box.y - pad);
       const bw = Math.min(w - bx - 2, box.width + pad * 2);
       const bh = Math.min(h - by - 2, box.height + pad * 2);
-      const arm = Math.max(10 * lineScale, Math.min(bw, bh) * 0.24);
+      const arm = Math.max(10 * lineScale, Math.min(bw, bh) * 0.22);
 
-      ctx.strokeStyle = selected ? '#34D399' : '#67E8F9';
-      ctx.lineWidth = (selected ? 4.5 : 3) * lineScale;
+      ctx.strokeStyle = selected ? laserPrimary : laserSecondary;
+      ctx.lineWidth = (selected ? 2.4 : 1.8) * lineScale;
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
 
       const corners = [
         [[bx, by + arm], [bx, by], [bx + arm, by]],
@@ -1889,29 +1990,38 @@
         ctx.stroke();
       }
 
-      // Numbered badge (#1, #2, ...)
-      const label = `#${idx + 1}`;
-      const fontSize = Math.max(13, Math.round(14 * lineScale));
-      ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-      const textW = ctx.measureText(label).width;
-      const pillW = textW + 14 * lineScale;
-      const pillH = fontSize + 10 * lineScale;
-      const px = Math.min(w - pillW - 4, Math.max(4, bx));
-      const py = by > pillH + 6 ? by - pillH - 4 : by + 4;
+      // Quiet monochrome numbered pill (#1, #2, ...) ONLY when multiple QRs are present
+      if (showIndexBadges) {
+        const label = `#${idx + 1}`;
+        const fontSize = Math.max(12, Math.round(13 * lineScale));
+        ctx.font = `600 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+        const textW = ctx.measureText(label).width;
+        const dotGap = selected ? 10 * lineScale : 0;
+        const pillW = textW + 14 * lineScale + dotGap;
+        const pillH = fontSize + 9 * lineScale;
+        const px = Math.min(w - pillW - 4, Math.max(4, bx));
+        const py = by > pillH + 6 ? by - pillH - 5 : by + 5;
 
-      ctx.fillStyle = selected ? '#10B981' : '#0F172A';
-      ctx.beginPath();
-      const rad = pillH / 2;
-      ctx.roundRect ? ctx.roundRect(px, py, pillW, pillH, rad) : ctx.rect(px, py, pillW, pillH);
-      ctx.fill();
-      if (!selected) {
-        ctx.lineWidth = 1.5 * lineScale;
-        ctx.strokeStyle = '#22D3EE';
+        ctx.fillStyle = selected ? '#13151A' : 'rgba(19, 21, 26, 0.88)';
+        ctx.beginPath();
+        const rad = pillH / 2;
+        ctx.roundRect ? ctx.roundRect(px, py, pillW, pillH, rad) : ctx.rect(px, py, pillW, pillH);
+        ctx.fill();
+        ctx.lineWidth = 1.2 * lineScale;
+        ctx.strokeStyle = selected ? '#343A46' : '#242832';
         ctx.stroke();
+
+        if (selected) {
+          ctx.fillStyle = laserPrimary;
+          ctx.beginPath();
+          ctx.arc(px + 9 * lineScale, py + pillH / 2, 2.8 * lineScale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = '#F3F4F6';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, px + 7 * lineScale + dotGap, py + pillH / 2 + 0.5);
       }
-      ctx.fillStyle = selected ? '#03150E' : '#F8FAFC';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, px + 7 * lineScale, py + pillH / 2 + 0.5);
       ctx.restore();
     });
   }
@@ -1943,7 +2053,7 @@
       num.textContent = String(idx + 1);
 
       const label = document.createElement('span');
-      label.textContent = `${t(`kind_${p.kind}`)} • ${truncate(p.title, 22)}`;
+      label.textContent = `${t(`kind_${p.kind}`)} · ${truncate(p.title, 22)}`;
 
       btn.append(num, label);
       btn.addEventListener('click', () => {
@@ -2007,13 +2117,24 @@
     const payload = state.payloads[state.selectedIndex] || state.payloads[0];
     const kindBadge = $('result-kind-badge');
     kindBadge.textContent = t(`kind_${payload.kind}`);
-    kindBadge.className = `kind-badge kind-${payload.kind}`;
+    kindBadge.className = `kind-label kind-${payload.kind}`;
+
+    const metaLatency = $('result-meta-latency');
+    if (metaLatency) {
+      const hasLatency = state.decodeMs > 0;
+      metaLatency.textContent = hasLatency ? `${state.decodeMs} ${t('latency_unit')}` : '';
+      metaLatency.hidden = !hasLatency;
+      const prevSep = metaLatency.previousElementSibling;
+      if (prevSep && prevSep.classList.contains('meta-sep')) {
+        prevSep.hidden = !hasLatency;
+      }
+    }
 
     const riskBadge = $('result-risk-badge');
     riskBadge.textContent = t(`risk_${payload.riskLevel}`);
-    riskBadge.className = `risk-badge risk-${payload.riskLevel}`;
+    riskBadge.className = `risk-indicator risk-${payload.riskLevel}`;
 
-    // Security Shield Warning Banner
+    // Security Shield Warning Banner (shown ONLY for caution / danger)
     const riskBanner = $('risk-banner');
     const riskList = $('risk-reasons-list');
     if (payload.riskLevel !== 'safe' && payload.riskReasons.length > 0) {
@@ -2043,15 +2164,16 @@
     }
 
     $('result-title').textContent = payload.title;
-    $('result-subtitle').textContent = payload.subtitle;
+    const subEl = $('result-subtitle');
+    subEl.textContent = payload.subtitle || '';
+    subEl.hidden = !payload.subtitle;
 
-    // Structured fields
+    // Structured fields (zero redundancy — omit fields already shown in Hero/Subtitle)
     const fieldsBox = $('payload-fields');
     fieldsBox.innerHTML = '';
     const f = payload.fields || {};
 
     if (payload.kind === 'wifi') {
-      addFieldRow(fieldsBox, t('fld_ssid'), f.ssid, { mono: true });
       if (f.password) {
         const shownPass = state.revealWifiPass ? f.password : '•'.repeat(Math.min(Math.max(f.password.length, 6), 12));
         addFieldRow(fieldsBox, t('fld_password'), shownPass, {
@@ -2071,7 +2193,6 @@
           ],
         });
       }
-      addFieldRow(fieldsBox, t('fld_security'), f.security);
       if (f.hidden === 'true') addFieldRow(fieldsBox, t('fld_hidden'), t('fld_yes'));
     } else if (payload.kind === 'russian_bank') {
       addFieldRow(fieldsBox, t('fld_recipient'), f.name);
@@ -2082,8 +2203,6 @@
       addFieldRow(fieldsBox, t('fld_inn'), f.inn, { mono: true });
       addFieldRow(fieldsBox, t('fld_bic'), f.bic, { mono: true });
     } else if (payload.kind === 'sbp') {
-      addFieldRow(fieldsBox, t('fld_amount'), f.amount);
-      addFieldRow(fieldsBox, t('fld_host'), f.host, { mono: true });
       addFieldRow(fieldsBox, t('fld_bank_id'), f.bank_id, { mono: true });
     } else if (payload.kind === 'otp') {
       addFieldRow(fieldsBox, t('fld_otp_type'), `${f.type} (${f.digits} / ${f.algorithm})`);
@@ -2110,28 +2229,23 @@
       addFieldRow(fieldsBox, t('fld_address'), f.address, { mono: true });
       addFieldRow(fieldsBox, t('fld_amount'), f.amount);
     } else if (payload.kind === 'vcard') {
-      addFieldRow(fieldsBox, t('fld_name'), f.name);
       addFieldRow(fieldsBox, t('fld_phone'), f.phone, { mono: true });
       addFieldRow(fieldsBox, t('fld_email'), f.email);
       addFieldRow(fieldsBox, t('fld_org'), f.org);
     } else if (payload.kind === 'email') {
-      addFieldRow(fieldsBox, t('fld_email'), f.email);
       addFieldRow(fieldsBox, t('fld_subject'), f.subject);
       addFieldRow(fieldsBox, t('fld_body'), truncate(f.body, 80));
     } else if (payload.kind === 'sms') {
-      addFieldRow(fieldsBox, t('fld_phone'), f.phone, { mono: true });
       addFieldRow(fieldsBox, t('fld_body'), truncate(f.body, 80));
-    } else if (payload.kind === 'geo') {
-      addFieldRow(fieldsBox, t('fld_coords'), f.coords, { mono: true });
-    } else if (payload.kind === 'url') {
-      addFieldRow(fieldsBox, t('fld_host'), f.host, { mono: true });
     }
+    // Note: `url`, `geo`, `phone`, `text` intentionally avoid repeating hero host/coords/number in fieldsBox.
 
     fieldsBox.hidden = fieldsBox.children.length === 0;
 
-    // Raw text (masked for OTP unless revealed)
+    // Raw text (masked for OTP unless revealed; collapsed by default to eliminate repetition)
     const rawBox = $('raw-payload-box');
     const toggleMaskBtn = $('btn-toggle-raw-mask');
+    const rawDetails = $('raw-details');
     if (payload.isSensitive && payload.maskedRaw) {
       toggleMaskBtn.hidden = false;
       toggleMaskBtn.textContent = state.revealSecret ? t('btn_hide') : t('btn_reveal');
@@ -2139,6 +2253,9 @@
     } else {
       toggleMaskBtn.hidden = true;
       rawBox.textContent = payload.raw;
+    }
+    if (rawDetails) {
+      rawDetails.open = payload.kind === 'text' && payload.raw.length > 54;
     }
 
     // Danger unlock checkbox for dangerous links
@@ -2182,8 +2299,10 @@
 
     const previewCard = $('preview-card');
     previewCard.hidden = !scanRes.sourceCanvas;
+    const grid = document.querySelector('.results-grid');
+    if (grid) grid.classList.toggle('no-preview', !scanRes.sourceCanvas);
 
-    $('scan-meta-latency').textContent = `⚡ ${scanRes.decodeMs} ms`;
+    $('scan-meta-latency').textContent = `${scanRes.decodeMs} ${t('latency_unit')}`;
     $('scan-meta-engine').textContent = scanRes.engine || 'jsQR';
     $('scan-meta-dims').textContent = `${scanRes.width}×${scanRes.height}`;
 
@@ -2210,10 +2329,13 @@
     state.detections = [{ rawText, bbox: { x: 0, y: 0, width: 0, height: 0 }, polygon: [], stage: 'direct' }];
     state.payloads = [parsed];
     state.selectedIndex = 0;
+    state.decodeMs = 0;
     state.revealSecret = false;
     state.revealWifiPass = false;
 
     $('preview-card').hidden = true;
+    const grid = document.querySelector('.results-grid');
+    if (grid) grid.classList.add('no-preview');
     $('results-section').hidden = false;
     renderQrTabs();
     renderActiveActionCard();
@@ -2640,6 +2762,12 @@
 
       meta.append(kindSpan, timeSpan);
       top.append(meta);
+      if (item.pinned) {
+        const pinDot = document.createElement('span');
+        pinDot.className = 'history-pin-dot';
+        pinDot.setAttribute('aria-hidden', 'true');
+        top.append(pinDot);
+      }
 
       const title = document.createElement('div');
       title.className = 'history-title';
@@ -2754,17 +2882,39 @@
       el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder')));
     });
 
+    // Update header icon button tooltips & theme button labels
+    const histBtn = $('btn-open-history');
+    if (histBtn) {
+      histBtn.setAttribute('aria-label', t('btn_open_history_aria'));
+      histBtn.setAttribute('title', t('btn_history'));
+    }
+    const guideBtn = $('btn-open-guide');
+    if (guideBtn) {
+      guideBtn.setAttribute('aria-label', t('btn_open_guide_aria'));
+      guideBtn.setAttribute('title', t('btn_guide'));
+    }
+    updateThemeToggleUi();
+
     // Update screen capture hint if unsupported
     const screenSupported = Boolean(
       navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function'
     );
     if (!screenSupported) {
-      $('screen-capture-sub').textContent = t('action_screen_unavail');
-      $('btn-screen-capture').classList.add('tile-disabled');
+      const sub = $('screen-capture-sub');
+      if (sub) sub.textContent = t('action_screen_unavail');
+      const btn = $('btn-screen-capture');
+      if (btn) {
+        btn.classList.add('tile-disabled');
+        btn.setAttribute('title', t('action_screen_unavail'));
+      }
     }
 
     // Re-parse active detections in the new language
     if (state.detections.length > 0) {
+      if (state.decodeMs > 0) {
+        const scanLat = $('scan-meta-latency');
+        if (scanLat) scanLat.textContent = `${state.decodeMs} ${t('latency_unit')}`;
+      }
       state.payloads = state.detections.map((d) => parsePayload(d.rawText, currentLang));
       renderQrTabs();
       renderActiveActionCard();
@@ -2779,14 +2929,23 @@
   // =========================================================================
 
   function bindEvents() {
-    // Language toggle
+    // Language & Theme toggles
     $('btn-lang-ru').addEventListener('click', () => applyLanguage('ru'));
     $('btn-lang-en').addEventListener('click', () => applyLanguage('en'));
+    const themeToggleBtn = $('btn-theme-toggle');
+    if (themeToggleBtn) {
+      themeToggleBtn.addEventListener('click', () => {
+        applyTheme(currentTheme === 'dark' ? 'light' : 'dark', { persist: true });
+      });
+    }
 
     // File picker
     const fileInput = $('file-input');
     const triggerFilePick = () => fileInput.click();
-    $('btn-pick-file').addEventListener('click', triggerFilePick);
+    $('btn-pick-file').addEventListener('click', (e) => {
+      e.stopPropagation();
+      triggerFilePick();
+    });
     $('btn-retry-pick').addEventListener('click', triggerFilePick);
     fileInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
@@ -3361,6 +3520,12 @@
   async function init() {
     state.history = loadHistory();
     updateHistoryCount();
+    applyTheme(currentTheme, { persist: false });
+    initThemeWatcher();
+    const pasteKbd = $('paste-kbd');
+    if (pasteKbd && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '')) {
+      pasteKbd.textContent = '⌘V';
+    }
     bindEvents();
     applyLanguage(currentLang);
     registerServiceWorker();
@@ -3385,6 +3550,9 @@
     applyAppUpdate,
     parseSemver,
     isNewerVersion,
+    setTheme: (theme) => applyTheme(theme, { persist: true }),
+    getTheme: () => currentTheme,
+    applyLanguage,
   };
 
   if (document.readyState === 'loading') {

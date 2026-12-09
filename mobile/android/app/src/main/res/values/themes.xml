@@ -1,20 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ScreenQR" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/sqr_emerald</item>
-        <item name="colorOnPrimary">@color/sqr_emerald_on</item>
-        <item name="colorSecondary">@color/sqr_cyan</item>
+    <!-- Base ScreenQR Quiet Glass Material 3 DayNight Theme -->
+    <style name="Theme.ScreenQR.Base" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/sqr_cta_bg</item>
+        <item name="colorOnPrimary">@color/sqr_cta_text</item>
+        <item name="colorPrimaryContainer">@color/sqr_surface_elevated</item>
+        <item name="colorOnPrimaryContainer">@color/sqr_text_primary</item>
+
+        <item name="colorSecondary">@color/sqr_text_secondary</item>
         <item name="colorOnSecondary">@color/sqr_surface</item>
+        <item name="colorSecondaryContainer">@color/sqr_surface_elevated</item>
+        <item name="colorOnSecondaryContainer">@color/sqr_text_primary</item>
+
         <item name="colorSurface">@color/sqr_surface</item>
         <item name="colorSurfaceVariant">@color/sqr_surface_elevated</item>
+        <item name="colorSurfaceContainer">@color/sqr_surface</item>
+        <item name="colorSurfaceContainerLow">@color/sqr_canvas</item>
+        <item name="colorSurfaceContainerHigh">@color/sqr_surface_elevated</item>
+        <item name="colorSurfaceContainerHighest">@color/sqr_surface_hover</item>
         <item name="colorOnSurface">@color/sqr_text_primary</item>
         <item name="colorOnSurfaceVariant">@color/sqr_text_secondary</item>
+
+        <item name="colorOutline">@color/sqr_border_strong</item>
+        <item name="colorOutlineVariant">@color/sqr_border_subtle</item>
+
         <item name="colorError">@color/sqr_danger</item>
-        <item name="android:colorBackground">@color/sqr_surface</item>
-        <item name="android:windowBackground">@color/sqr_surface</item>
-        <item name="android:statusBarColor">@color/sqr_surface</item>
-        <item name="android:navigationBarColor">@color/sqr_surface</item>
+        <item name="colorOnError">@color/sqr_cta_text</item>
+
+        <item name="android:colorBackground">@color/sqr_canvas</item>
+        <item name="android:windowBackground">@color/sqr_canvas</item>
+        <item name="android:statusBarColor">@color/sqr_canvas</item>
+        <item name="android:navigationBarColor">@color/sqr_canvas</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
+
+    <style name="Theme.ScreenQR" parent="Theme.ScreenQR.Base" />
 
     <style name="Theme.ScreenQR.Translucent" parent="Theme.ScreenQR">
         <item name="android:windowIsTranslucent">true</item>
@@ -22,9 +42,63 @@
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:backgroundDimEnabled">true</item>
-        <item name="android:backgroundDimAmount">0.55</item>
+        <item name="android:backgroundDimAmount">0.45</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowAnimationStyle">@android:style/Animation</item>
+    </style>
+
+    <!-- Quiet Glass Material 3 Component Styles -->
+    <style name="Widget.ScreenQR.Card" parent="Widget.Material3.CardView.Outlined">
+        <item name="cardBackgroundColor">@color/sqr_surface</item>
+        <item name="cardCornerRadius">16dp</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeColor">@color/sqr_border_subtle</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <style name="Widget.ScreenQR.Button.Primary" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/sqr_cta_bg</item>
+        <item name="android:textColor">@color/sqr_cta_text</item>
+        <item name="rippleColor">@color/sqr_surface_hover</item>
+        <item name="cornerRadius">28dp</item>
+        <item name="android:elevation">0dp</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <style name="Widget.ScreenQR.Button.Secondary" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="backgroundTint">@color/sqr_surface_elevated</item>
+        <item name="android:textColor">@color/sqr_text_primary</item>
+        <item name="strokeColor">@color/sqr_border_subtle</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="rippleColor">@color/sqr_surface_hover</item>
+        <item name="cornerRadius">28dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <style name="Widget.ScreenQR.Button.Ghost" parent="Widget.Material3.Button.TextButton">
+        <item name="android:textColor">@color/sqr_text_secondary</item>
+        <item name="rippleColor">@color/sqr_surface_hover</item>
+        <item name="cornerRadius">28dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <style name="Widget.ScreenQR.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="trackTint">@color/selector_switch_track</item>
+        <item name="thumbTint">@color/selector_switch_thumb</item>
+        <item name="trackDecorationTint">@color/selector_switch_stroke</item>
     </style>
 </resources>

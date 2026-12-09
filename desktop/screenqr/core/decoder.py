@@ -3,12 +3,13 @@
 Pipeline overview:
   - Stage 1 (``zxing_fast``): Full-frame ``zxingcpp.read_barcodes`` restricted to
     QRCode / MicroQRCode / RMQRCode with rotation, downscale, and inversion enabled.
-    Typical 1080p latency: ~10-25 ms.
+    Runs completely ``cv2``-free directly on contiguous RGB/RGBA/gray uint8 buffers.
+    Typical 1080p latency: ~10-20 ms with zero OpenCV memory overhead.
   - Stage 2 (``zxing_inverted``, ``opencv_aruco``, ``opencv_std``): Runs when Stage 1
-    finds nothing (or when ``deep=True``). Enhances contrast with CLAHE, tries
-    sharpening / explicit inversion / GlobalHistogram binarizer via zxing-cpp, then
-    falls back to ``cv2.QRCodeDetectorAruco`` and ``cv2.QRCodeDetector`` on CLAHE
-    and inverted CLAHE images.
+    finds nothing (or when ``deep=True``). First tries pure-NumPy inversion via
+    zxing-cpp (still ``cv2``-free), then lazily imports ``cv2`` via ``_ensure_cv2()``
+    for CLAHE contrast enhancement, unsharp sharpening, and ``cv2.QRCodeDetectorAruco``
+    / ``cv2.QRCodeDetector`` rescue passes.
   - Stage 3 (``cursor_roi``, ``tiled_4k``, ``region_upscale``): Runs when still empty
     (or when ``deep=True``). Prioritizes a 2x-upscaled 640x640 ROI centered on the
     cursor, then scans 2x-upscaled 2x2 overlapping tiles (15% overlap) across large
@@ -21,25 +22,228 @@ virtual screen coordinates (``origin_x + local_x``, ``origin_y + local_y``).
 from __future__ import annotations
 
 import math
+import sys
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
-import cv2
 import numpy as np
-from PIL import Image, ImageOps
 import zxingcpp
 
 from screenqr.contracts import BoundingBox, CaptureFrame, Point, QRDetection
-from screenqr.core.preprocess import (
-    enhance_contrast_clahe,
-    extract_cursor_roi,
-    generate_overlapping_tiles,
-    invert_image,
-    to_grayscale,
-    upscale_image,
-)
+
+_cv2_module: Any = None
+_cv2_checked: bool = False
+_cv2_lock = threading.Lock()
+
+
+def _ensure_cv2() -> Any | None:
+    """Lazily import OpenCV (``cv2``) only when Stage 2/3 rescue requires it."""
+    global _cv2_module, _cv2_checked
+    existing = sys.modules.get("cv2")
+    if existing is not None:
+        _cv2_module = existing
+        _cv2_checked = True
+        return existing
+    if _cv2_checked:
+        return _cv2_module
+    with _cv2_lock:
+        existing = sys.modules.get("cv2")
+        if existing is not None:
+            _cv2_module = existing
+            _cv2_checked = True
+            return existing
+        if _cv2_checked:
+            return _cv2_module
+        try:
+            import cv2 as _imported_cv2  # type: ignore[import-not-found]
+
+            _cv2_module = _imported_cv2
+        except Exception:
+            _cv2_module = None
+        _cv2_checked = True
+        return _cv2_module
+
+
+def _prepare_stage1_buffer(image: np.ndarray) -> np.ndarray:
+    """Normalize input array to a contiguous uint8 2D/3D buffer for zxing-cpp without cv2."""
+    if image is None or image.size == 0:
+        return np.empty((0, 0), dtype=np.uint8)
+
+    arr = image if image.dtype == np.uint8 else np.clip(image, 0, 255).astype(np.uint8)
+
+    if arr.ndim == 2:
+        return np.ascontiguousarray(arr)
+
+    if arr.ndim == 3:
+        channels = arr.shape[2]
+        if channels == 1:
+            return np.ascontiguousarray(arr[:, :, 0])
+        if channels in (3, 4):
+            return np.ascontiguousarray(arr)
+        return np.ascontiguousarray(arr[:, :, :3])
+
+    raise ValueError(f"Unsupported image shape for QR decode: {image.shape}")
+
+
+def _to_grayscale_fast(image: np.ndarray) -> np.ndarray:
+    """Convert RGB/RGBA/gray uint8 array to contiguous 2D uint8 grayscale without importing cv2."""
+    if image is None or image.size == 0:
+        return np.empty((0, 0), dtype=np.uint8)
+
+    img = image if image.dtype == np.uint8 else np.clip(image, 0, 255).astype(np.uint8)
+
+    if img.ndim == 2:
+        return np.ascontiguousarray(img)
+
+    if img.ndim == 3:
+        channels = img.shape[2]
+        if channels == 1:
+            return np.ascontiguousarray(img[:, :, 0])
+
+        # Opportunistically use cv2 ONLY if it is already loaded in sys.modules
+        cv2_mod = sys.modules.get("cv2")
+        if cv2_mod is not None:
+            if channels == 3:
+                return np.ascontiguousarray(cv2_mod.cvtColor(img, cv2_mod.COLOR_RGB2GRAY))
+            if channels == 4:
+                return np.ascontiguousarray(cv2_mod.cvtColor(img, cv2_mod.COLOR_RGBA2GRAY))
+            return np.ascontiguousarray(cv2_mod.cvtColor(img[:, :, :3], cv2_mod.COLOR_RGB2GRAY))
+
+        # Pure Pillow C-accelerated ITU-R 601-2 luminance conversion (zero cv2)
+        from PIL import Image
+
+        if channels == 3:
+            pil_gray = Image.fromarray(img, mode="RGB").convert("L")
+        elif channels == 4:
+            pil_gray = Image.fromarray(img, mode="RGBA").convert("L")
+        else:
+            pil_gray = Image.fromarray(np.ascontiguousarray(img[:, :, :3]), mode="RGB").convert("L")
+        return np.ascontiguousarray(np.asarray(pil_gray, dtype=np.uint8))
+
+    raise ValueError(f"Unsupported image shape for grayscale conversion: {image.shape}")
+
+
+def _invert_fast(img: np.ndarray) -> np.ndarray:
+    """Invert uint8 pixel intensities (255 - pixel) using pure NumPy SIMD (zero cv2)."""
+    if img is None or img.size == 0:
+        return np.empty((0, 0), dtype=np.uint8)
+    arr = img if img.dtype == np.uint8 else np.clip(img, 0, 255).astype(np.uint8)
+    return np.ascontiguousarray(np.bitwise_not(arr))
+
+
+def _enhance_contrast_clahe_lazy(
+    gray: np.ndarray,
+    cv2_mod: Any | None,
+    clip_limit: float = 3.0,
+    tile_grid_size: tuple[int, int] = (8, 8),
+) -> np.ndarray:
+    """Apply CLAHE using lazily loaded OpenCV (or return gray unchanged if cv2 unavailable)."""
+    if gray is None or gray.size == 0:
+        return np.empty((0, 0), dtype=np.uint8)
+    if cv2_mod is None:
+        return np.ascontiguousarray(gray)
+    clahe = cv2_mod.createCLAHE(clipLimit=float(clip_limit), tileGridSize=tile_grid_size)
+    return np.ascontiguousarray(clahe.apply(gray))
+
+
+def _upscale_fast(
+    img: np.ndarray,
+    scale: float = 2.0,
+    *,
+    cv2_mod: Any | None = None,
+    linear: bool = False,
+) -> np.ndarray:
+    """Resize grayscale image by ``scale`` using cv2 when available, else Pillow."""
+    if scale <= 0:
+        raise ValueError(f"scale must be positive, got {scale}")
+    if img is None or img.size == 0:
+        return np.empty((0, 0), dtype=np.uint8)
+    if abs(scale - 1.0) < 1e-6:
+        return np.ascontiguousarray(img)
+
+    h, w = img.shape[:2]
+    new_w = max(1, int(round(w * scale)))
+    new_h = max(1, int(round(h * scale)))
+
+    if cv2_mod is None:
+        cv2_mod = sys.modules.get("cv2")
+
+    if cv2_mod is not None:
+        if linear:
+            interp = cv2_mod.INTER_LINEAR
+        else:
+            interp = cv2_mod.INTER_CUBIC if scale > 1.0 else cv2_mod.INTER_AREA
+        return np.ascontiguousarray(cv2_mod.resize(img, (new_w, new_h), interpolation=interp))
+
+    from PIL import Image
+
+    resample = Image.Resampling.BILINEAR if linear else Image.Resampling.BICUBIC
+    resized = Image.fromarray(img).resize((new_w, new_h), resample=resample)
+    return np.ascontiguousarray(np.asarray(resized, dtype=np.uint8))
+
+
+def _extract_cursor_roi(
+    img: np.ndarray,
+    local_cursor: tuple[int, int],
+    box_size: int = 640,
+) -> tuple[np.ndarray, int, int]:
+    """Extract a clamped square ROI around ``local_cursor`` (x, y) in image coordinates."""
+    if img is None or img.size == 0:
+        return np.empty((0, 0), dtype=np.uint8), 0, 0
+
+    h, w = img.shape[:2]
+    eff_w = min(max(1, int(box_size)), w)
+    eff_h = min(max(1, int(box_size)), h)
+
+    cx = max(0, min(w - 1, int(round(local_cursor[0]))))
+    cy = max(0, min(h - 1, int(round(local_cursor[1]))))
+
+    x0 = max(0, min(w - eff_w, cx - eff_w // 2))
+    y0 = max(0, min(h - eff_h, cy - eff_h // 2))
+
+    roi = np.ascontiguousarray(img[y0 : y0 + eff_h, x0 : x0 + eff_w])
+    return roi, x0, y0
+
+
+def _generate_overlapping_tiles(
+    img: np.ndarray,
+    rows: int = 2,
+    cols: int = 2,
+    overlap: float = 0.15,
+) -> list[tuple[np.ndarray, int, int]]:
+    """Split ``img`` into a ``rows x cols`` grid of overlapping tiles (pure NumPy)."""
+    if img is None or img.size == 0:
+        return []
+
+    h, w = img.shape[:2]
+    rows = max(1, int(rows))
+    cols = max(1, int(cols))
+    clamped_overlap = max(0.0, min(0.49, float(overlap)))
+
+    base_h = h / rows
+    base_w = w / cols
+    pad_y = int(round(base_h * clamped_overlap))
+    pad_x = int(round(base_w * clamped_overlap))
+
+    tiles: list[tuple[np.ndarray, int, int]] = []
+    for r in range(rows):
+        y0 = max(0, int(round(r * base_h)) - (pad_y if r > 0 else 0))
+        y1 = min(h, int(round((r + 1) * base_h)) + (pad_y if r < rows - 1 else 0))
+        if y1 <= y0:
+            y0, y1 = 0, h
+
+        for c in range(cols):
+            x0 = max(0, int(round(c * base_w)) - (pad_x if c > 0 else 0))
+            x1 = min(w, int(round((c + 1) * base_w)) + (pad_x if c < cols - 1 else 0))
+            if x1 <= x0:
+                x0, x1 = 0, w
+
+            tile = np.ascontiguousarray(img[y0:y1, x0:x1])
+            tiles.append((tile, x0, y0))
+
+    return tiles
 
 
 def _build_qr_formats() -> Any:
@@ -79,12 +283,15 @@ def _bbox_iou(a: BoundingBox, b: BoundingBox) -> float:
     return inter / union
 
 
-def _sharpen_unsharp(gray: np.ndarray) -> np.ndarray:
+def _sharpen_unsharp(gray: np.ndarray, cv2_mod: Any | None = None) -> np.ndarray:
     """Apply lightweight unsharp masking to rescue Gaussian-blurred QR codes."""
     if gray.size == 0:
         return gray
-    blurred = cv2.GaussianBlur(gray, (0, 0), sigmaX=2.0)
-    sharpened = cv2.addWeighted(gray, 1.85, blurred, -0.85, 0)
+    mod = cv2_mod if cv2_mod is not None else _ensure_cv2()
+    if mod is None:
+        return np.ascontiguousarray(gray)
+    blurred = mod.GaussianBlur(gray, (0, 0), sigmaX=2.0)
+    sharpened = mod.addWeighted(gray, 1.85, blurred, -0.85, 0)
     return np.ascontiguousarray(sharpened)
 
 
@@ -122,7 +329,7 @@ def _map_polygon_to_virtual(
 
 
 class QRDecoder:
-    """Thread-safe multi-stage QR code decoder."""
+    """Thread-safe multi-stage QR code decoder with lazy OpenCV loading."""
 
     def __init__(
         self,
@@ -140,13 +347,21 @@ class QRDecoder:
         self._formats = _build_qr_formats()
         self._tls = threading.local()
 
-    def _get_cv_detectors(self) -> tuple[Any | None, Any]:
-        """Return thread-local (QRCodeDetectorAruco | None, QRCodeDetector)."""
+    def _get_cv_detectors(self, cv2_mod: Any | None = None) -> tuple[Any | None, Any | None]:
+        """Return thread-local (QRCodeDetectorAruco | None, QRCodeDetector | None)."""
         detectors = getattr(self._tls, "cv_detectors", None)
         if detectors is None:
-            aruco = cv2.QRCodeDetectorAruco() if hasattr(cv2, "QRCodeDetectorAruco") else None
-            std = cv2.QRCodeDetector()
-            detectors = (aruco, std)
+            mod = cv2_mod if cv2_mod is not None else _ensure_cv2()
+            if mod is None:
+                detectors = (None, None)
+            else:
+                aruco = (
+                    mod.QRCodeDetectorAruco()
+                    if hasattr(mod, "QRCodeDetectorAruco")
+                    else None
+                )
+                std = mod.QRCodeDetector()
+                detectors = (aruco, std)
             self._tls.cv_detectors = detectors
         return detectors
 
@@ -254,10 +469,13 @@ class QRDecoder:
         if h < 16 or w < 16:
             return []
 
+        cv2_mod = _ensure_cv2()
+        cv2_err: type[BaseException] = getattr(cv2_mod, "error", Exception) if cv2_mod is not None else Exception
+
         detections: list[QRDetection] = []
         try:
             ok, decoded_infos, points, _ = detector.detectAndDecodeMulti(img)
-        except cv2.error:
+        except cv2_err:
             ok, decoded_infos, points = False, None, None
 
         if ok and decoded_infos and points is not None:
@@ -300,7 +518,7 @@ class QRDecoder:
         if not detections:
             try:
                 text, single_pts, _ = detector.detectAndDecode(img)
-            except cv2.error:
+            except cv2_err:
                 text, single_pts = "", None
 
             if text and single_pts is not None:
@@ -399,18 +617,18 @@ class QRDecoder:
         if image is None or image.size == 0:
             return [], (time.perf_counter() - t0) * 1000.0
 
-        gray = to_grayscale(image)
-        if gray.size == 0:
+        fast_buf = _prepare_stage1_buffer(image)
+        if fast_buf.size == 0:
             return [], (time.perf_counter() - t0) * 1000.0
 
-        img_h, img_w = gray.shape[:2]
+        img_h, img_w = fast_buf.shape[:2]
         raw_detections: list[QRDetection] = []
 
         # ------------------------------------------------------------------
-        # Stage 1: Ultra-fast full-frame zxing-cpp pass
+        # Stage 1: Ultra-fast full-frame zxing-cpp pass (100% cv2-free!)
         # ------------------------------------------------------------------
         s1 = self._decode_zxing(
-            gray,
+            fast_buf,
             stage="zxing_fast",
             origin_x=origin_x,
             origin_y=origin_y,
@@ -431,12 +649,44 @@ class QRDecoder:
             return result, (time.perf_counter() - t0) * 1000.0
 
         # ------------------------------------------------------------------
-        # Stage 2: CLAHE + Inverted + Sharpened + OpenCV Aruco & Std
+        # Stage 2a: Pure-NumPy grayscale + explicit inversion via zxing-cpp
+        # (still 100% cv2-free — avoids loading OpenCV on dark-mode QRs!)
         # ------------------------------------------------------------------
-        clahe = enhance_contrast_clahe(gray)
-        inv_clahe = invert_image(clahe)
+        gray = _to_grayscale_fast(fast_buf)
+        if gray.size == 0:
+            return [], (time.perf_counter() - t0) * 1000.0
 
-        # Fast zxing-cpp rescue on CLAHE & explicitly inverted images
+        if (not raw_detections) or deep:
+            inv_gray = _invert_fast(gray)
+            s2_inv = self._decode_zxing(
+                inv_gray,
+                stage="zxing_inverted",
+                origin_x=origin_x,
+                origin_y=origin_y,
+                offset_x=0,
+                offset_y=0,
+                scale=1.0,
+                img_w=img_w,
+                img_h=img_h,
+                try_rotate=True,
+                try_downscale=True,
+                try_invert=False,
+                confidence=0.96,
+            )
+            raw_detections.extend(s2_inv)
+
+        if raw_detections and not deep:
+            result = self._deduplicate_and_sort(raw_detections, cursor_pos)
+            return result, (time.perf_counter() - t0) * 1000.0
+
+        # ------------------------------------------------------------------
+        # Stage 2b: Lazy OpenCV CLAHE + Sharpening + Aruco & Std rescue
+        # ------------------------------------------------------------------
+        cv2_mod = _ensure_cv2()
+        clahe = _enhance_contrast_clahe_lazy(gray, cv2_mod)
+        inv_clahe = _invert_fast(clahe)
+
+        # Fast zxing-cpp rescue on CLAHE image
         s2_clahe = self._decode_zxing(
             clahe,
             stage="zxing_inverted",
@@ -455,27 +705,8 @@ class QRDecoder:
         raw_detections.extend(s2_clahe)
 
         if (not raw_detections) or deep:
-            inv_gray = invert_image(gray)
-            s2_inv = self._decode_zxing(
-                inv_gray,
-                stage="zxing_inverted",
-                origin_x=origin_x,
-                origin_y=origin_y,
-                offset_x=0,
-                offset_y=0,
-                scale=1.0,
-                img_w=img_w,
-                img_h=img_h,
-                try_rotate=True,
-                try_downscale=True,
-                try_invert=False,
-                confidence=0.96,
-            )
-            raw_detections.extend(s2_inv)
-
-        if (not raw_detections) or deep:
             # GlobalHistogram + unsharp masking rescues heavy blur / smooth gradients
-            sharp = _sharpen_unsharp(gray)
+            sharp = _sharpen_unsharp(gray, cv2_mod)
             s2_sharp = self._decode_zxing(
                 sharp,
                 stage="zxing_fast",
@@ -499,7 +730,7 @@ class QRDecoder:
             return result, (time.perf_counter() - t0) * 1000.0
 
         # OpenCV Aruco + Standard QR detectors on CLAHE & inverted CLAHE
-        aruco_det, std_det = self._get_cv_detectors()
+        aruco_det, std_det = self._get_cv_detectors(cv2_mod)
 
         if (not raw_detections) or deep:
             raw_detections.extend(
@@ -579,13 +810,13 @@ class QRDecoder:
         if cursor_pos is not None:
             local_cx = cursor_pos.x - origin_x
             local_cy = cursor_pos.y - origin_y
-            roi, ox, oy = extract_cursor_roi(
+            roi, ox, oy = _extract_cursor_roi(
                 gray,
                 local_cursor=(local_cx, local_cy),
                 box_size=self.cursor_roi_size,
             )
             if roi.size > 0:
-                roi_2x = upscale_image(roi, scale=2.0)
+                roi_2x = _upscale_fast(roi, scale=2.0, cv2_mod=cv2_mod)
                 roi_hits = self._decode_zxing(
                     roi_2x,
                     stage="cursor_roi",
@@ -602,7 +833,7 @@ class QRDecoder:
                     confidence=0.95,
                 )
                 if not roi_hits:
-                    roi_2x_clahe = enhance_contrast_clahe(roi_2x)
+                    roi_2x_clahe = _enhance_contrast_clahe_lazy(roi_2x, cv2_mod)
                     roi_hits = self._decode_zxing(
                         roi_2x_clahe,
                         stage="cursor_roi",
@@ -643,7 +874,7 @@ class QRDecoder:
         # ------------------------------------------------------------------
         if max(img_w, img_h) <= 900:
             for up_scale in (2.0, 3.0):
-                up_img = upscale_image(gray, scale=up_scale)
+                up_img = _upscale_fast(gray, scale=up_scale, cv2_mod=cv2_mod)
                 hits = self._decode_zxing(
                     up_img,
                     stage="region_upscale",
@@ -660,7 +891,7 @@ class QRDecoder:
                     confidence=0.92,
                 )
                 if not hits:
-                    up_clahe = enhance_contrast_clahe(up_img)
+                    up_clahe = _enhance_contrast_clahe_lazy(up_img, cv2_mod)
                     hits = self._decode_zxing(
                         up_clahe,
                         stage="region_upscale",
@@ -680,7 +911,7 @@ class QRDecoder:
                 if raw_detections and not deep:
                     break
         else:
-            tiles = generate_overlapping_tiles(
+            tiles = _generate_overlapping_tiles(
                 gray,
                 rows=self.tile_rows,
                 cols=self.tile_cols,
@@ -697,7 +928,7 @@ class QRDecoder:
                 )
 
             for tile, ox, oy in tiles:
-                tile_2x = upscale_image(tile, scale=2.0, interpolation=cv2.INTER_LINEAR)
+                tile_2x = _upscale_fast(tile, scale=2.0, cv2_mod=cv2_mod, linear=True)
                 tile_hits = self._decode_zxing(
                     tile_2x,
                     stage="tiled_4k",
@@ -714,7 +945,7 @@ class QRDecoder:
                     confidence=0.92,
                 )
                 if not tile_hits and deep:
-                    tile_2x_clahe = enhance_contrast_clahe(tile_2x)
+                    tile_2x_clahe = _enhance_contrast_clahe_lazy(tile_2x, cv2_mod)
                     tile_hits = self._decode_zxing(
                         tile_2x_clahe,
                         stage="tiled_4k",
@@ -735,8 +966,9 @@ class QRDecoder:
             # Last-resort CLAHE on 2x tiles when not deep and all raw tiles missed
             if not raw_detections and not deep:
                 for tile, ox, oy in tiles:
-                    tile_2x_clahe = enhance_contrast_clahe(
-                        upscale_image(tile, scale=2.0, interpolation=cv2.INTER_LINEAR)
+                    tile_2x_clahe = _enhance_contrast_clahe_lazy(
+                        _upscale_fast(tile, scale=2.0, cv2_mod=cv2_mod, linear=True),
+                        cv2_mod,
                     )
                     tile_hits = self._decode_zxing(
                         tile_2x_clahe,
@@ -779,6 +1011,8 @@ class QRDecoder:
         deep: bool = True,
     ) -> tuple[list[QRDetection], float]:
         """Load an image file (PNG/JPEG/WebP/BMP) and decode all QR codes within it."""
+        from PIL import Image, ImageOps
+
         file_path = Path(path)
         if not file_path.is_file():
             raise FileNotFoundError(f"Image file not found: {file_path}")

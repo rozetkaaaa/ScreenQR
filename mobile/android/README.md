@@ -1,6 +1,6 @@
 # ScreenQR for Android
 
-Native Kotlin Android application (`minSdk 24` / Android 7.0 → `targetSdk 35` / Android 15) for instant on-screen QR code scanning from any app, designed to survive every device reboot.
+Native Kotlin Android application (`v1.2.0`, `minSdk 24` / Android 7.0 → `targetSdk 35` / Android 15) built with **ScreenQR Quiet Glass Material 3** (Dark Obsidian + Light Ceramic Day/Night themes) for instant on-screen QR code scanning from any app, designed to persist in the background after every device reboot.
 
 ## Features
 

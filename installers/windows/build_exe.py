@@ -2,8 +2,10 @@
 """Cross-OS PyInstaller builder for standalone ScreenQR binaries.
 
 Primary target: Windows standalone `dist/ScreenQR.exe` (windowed/noconsole
-with custom multi-resolution emerald QR `.ico` icon, bundling `screenqr`,
-`zxingcpp`, `cv2`, `mss`, `pystray`, `pynput`, `qrcode`, and `mobile/pwa`).
+with custom multi-resolution Quiet Glass obsidian `.ico` icon, bundling
+`screenqr` including `screenqr.ui.theme`, `screenqr.core.memory`, and
+`screenqr.core.updater`, plus `zxingcpp`, lazy `cv2`, `mss`, `pystray`,
+`pynput`, `qrcode`, and `mobile/pwa`, while excluding unused stdlib/test bloat).
 
 Also supports macOS (`.app` / binary) and Linux (`dist/ScreenQR`) builds for CI.
 
@@ -35,86 +37,98 @@ DEFAULT_ICON_PNG = WINDOWS_INSTALLER_DIR / "screenqr.png"
 
 
 def _draw_screenqr_icon(size: int = 256) -> Image.Image:
-    """Render a crisp dark-glass emerald ScreenQR app icon at the given resolution."""
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    """Render a Quiet Glass obsidian minimalist ScreenQR app icon at the given resolution.
+
+    Matches the v1.2.0 tray icon (`desktop/screenqr/ui/tray.py`) and `design/tokens.json`:
+      - Obsidian rounded tile (`#13151A`) with subtle rim (`#2D3340`)
+      - Three crisp white (`#F3F4F6`) QR finder squares + muted (`#9CA3AF`) modules
+      - Single subtle emerald (`#34D399`) indicator dot in the bottom-right corner
+    """
+    out_size = max(16, int(size))
+    scale = 2 if out_size >= 512 else 4
+    canvas_size = out_size * scale
+
+    img = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    pad = max(2, int(size * 0.04))
-    radius = int(size * 0.22)
+    # Quiet Glass obsidian monochrome palette (design/tokens.json v1.2.0)
+    bg_obsidian = (19, 21, 26, 255)      # #13151A rounded obsidian tile
+    rim_subtle = (45, 51, 64, 255)       # #2D3340 subtle hairline rim
+    qr_white = (243, 244, 246, 255)      # #F3F4F6 crisp white QR finders
+    qr_muted = (156, 163, 175, 255)      # #9CA3AF minimal structural modules
+    dot_emerald = (52, 211, 153, 255)    # #34D399 single subtle status dot
 
-    # Outer dark-glass rounded tile (#0B0F17) with subtle emerald rim
+    pad = max(2, int(round(canvas_size * 0.045)))
+    radius = max(4, int(round(canvas_size * 0.24)))
+    stroke = max(2, int(round(canvas_size * 0.022)))
+
+    # Rounded Quiet Glass obsidian tile (#13151A) with subtle rim (#2D3340)
     draw.rounded_rectangle(
-        [pad, pad, size - pad - 1, size - pad - 1],
+        [pad, pad, canvas_size - pad - 1, canvas_size - pad - 1],
         radius=radius,
-        fill=(11, 15, 23, 255),
-        outline=(16, 185, 129, 220),
-        width=max(2, int(size * 0.025)),
+        fill=bg_obsidian,
+        outline=rim_subtle,
+        width=stroke,
     )
 
-    # Inner elevated slate card (#131A26)
-    inner_pad = int(size * 0.12)
-    draw.rounded_rectangle(
-        [inner_pad, inner_pad, size - inner_pad - 1, size - inner_pad - 1],
-        radius=int(size * 0.14),
-        fill=(19, 26, 38, 255),
-    )
+    # Inner QR grid coordinate system (9x9 virtual modules inside generous quiet margin)
+    margin = int(round(canvas_size * 0.195))
+    inner = canvas_size - 2 * margin
+    unit = inner / 9.0
 
-    # QR finder patterns (3 corners: top-left, top-right, bottom-left)
-    emerald = (16, 185, 129, 255)
-    light = (248, 250, 252, 255)
-    cyan = (34, 211, 238, 255)
+    def _rect(col: float, row: float, w_units: float, h_units: float) -> list[int]:
+        x0 = int(round(margin + col * unit))
+        y0 = int(round(margin + row * unit))
+        x1 = int(round(margin + (col + w_units) * unit))
+        y1 = int(round(margin + (row + h_units) * unit))
+        return [x0, y0, x1, y1]
 
-    m = int(size * 0.21)
-    box = int(size * 0.22)
-    stroke = max(2, int(size * 0.036))
-
-    def draw_finder(x0: int, y0: int) -> None:
+    def _draw_finder(col: float, row: float) -> None:
+        r_outer = max(2, int(round(unit * 0.44)))
+        r_inner = max(1, int(round(unit * 0.24)))
+        draw.rounded_rectangle(_rect(col, row, 3.35, 3.35), radius=r_outer, fill=qr_white)
         draw.rounded_rectangle(
-            [x0, y0, x0 + box, y0 + box],
-            radius=max(2, int(box * 0.18)),
-            outline=light,
-            width=stroke,
+            _rect(col + 0.68, row + 0.68, 1.99, 1.99),
+            radius=r_inner,
+            fill=bg_obsidian,
         )
-        dot_pad = int(box * 0.30)
         draw.rounded_rectangle(
-            [x0 + dot_pad, y0 + dot_pad, x0 + box - dot_pad, y0 + box - dot_pad],
-            radius=max(1, int(box * 0.10)),
-            fill=emerald,
+            _rect(col + 1.22, row + 1.22, 0.91, 0.91),
+            radius=max(1, r_inner // 2),
+            fill=qr_white,
         )
 
-    draw_finder(m, m)
-    draw_finder(size - m - box, m)
-    draw_finder(m, size - m - box)
+    # Three crisp white QR finder squares (top-left, top-right, bottom-left)
+    _draw_finder(0.0, 0.0)
+    _draw_finder(5.65, 0.0)
+    _draw_finder(0.0, 5.65)
 
-    # Bottom-right QR data modules
-    br_x = size - m - box
-    br_y = size - m - box
-    cell = max(2, box // 3)
-    gap = max(1, cell // 5)
-    modules = [(0, 0), (2, 0), (1, 1), (0, 2), (2, 2)]
-    for cx, cy in modules:
-        x0 = br_x + cx * cell + gap
-        y0 = br_y + cy * cell + gap
-        x1 = br_x + (cx + 1) * cell - gap
-        y1 = br_y + (cy + 1) * cell - gap
-        color = emerald if (cx + cy) % 2 == 0 else light
-        draw.rectangle([x0, y0, x1, y1], fill=color)
+    # Minimal architectural monochrome data modules (zero visual clutter)
+    module_r = max(1, int(round(unit * 0.24)))
+    data_cells = [
+        (4.1, 4.1, 0.85, 0.85, qr_muted),
+        (5.65, 5.65, 1.0, 1.0, qr_white),
+        (7.7, 5.65, 0.95, 0.95, qr_muted),
+        (5.65, 7.7, 0.95, 0.95, qr_muted),
+    ]
+    for col, row, w_u, h_u, color in data_cells:
+        draw.rounded_rectangle(_rect(col, row, w_u, h_u), radius=module_r, fill=color)
 
-    # Subtle glowing horizontal cyan laser scanline across center
-    beam_y = size // 2
-    beam_h = max(2, int(size * 0.028))
-    glow_h = max(4, int(size * 0.07))
-    draw.rectangle(
-        [int(size * 0.14), beam_y - glow_h // 2, int(size * 0.86), beam_y + glow_h // 2],
-        fill=(34, 211, 238, 55),
-    )
-    draw.rounded_rectangle(
-        [int(size * 0.15), beam_y - beam_h // 2, int(size * 0.85), beam_y + beam_h // 2],
-        radius=max(1, beam_h // 2),
-        fill=cyan,
+    # Single subtle emerald indicator dot (#34D399) aligned cleanly in bottom-right cell
+    dot_cx = margin + 8.18 * unit
+    dot_cy = margin + 8.18 * unit
+    dot_r = max(2.5, unit * 0.78)
+    draw.ellipse(
+        [
+            int(round(dot_cx - dot_r)),
+            int(round(dot_cy - dot_r)),
+            int(round(dot_cx + dot_r)),
+            int(round(dot_cy + dot_r)),
+        ],
+        fill=dot_emerald,
     )
 
-    return img
+    return img.resize((out_size, out_size), Image.Resampling.LANCZOS)
 
 
 def generate_app_icons(
@@ -214,6 +228,9 @@ def build_pyinstaller_command(
         "screenqr.__main__",
         "screenqr.app",
         "screenqr.contracts",
+        "screenqr.ui.theme",
+        "screenqr.core.memory",
+        "screenqr.core.updater",
         "zxingcpp",
         "cv2",
         "numpy",
@@ -266,9 +283,16 @@ def build_pyinstaller_command(
     for mod in hidden_imports:
         cmd.extend(["--hidden-import", mod])
 
-    # Trim heavy unused scientific/test modules
+    # Trim heavy unused scientific, GUI, and stdlib/test bloat to shrink binary & startup latency
     excludes = [
         "pytest",
+        "unittest",
+        "pydoc",
+        "doctest",
+        "lib2to3",
+        "test",
+        "tkinter.test",
+        "PIL.ImageQt",
         "matplotlib",
         "scipy",
         "pandas",

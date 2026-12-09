@@ -1,8 +1,9 @@
-"""Click-through emerald laser bounding-box overlay and Hold-to-Scan radar pulse.
+"""Quiet Glass click-through laser detection ticks and Hold-to-Scan radar pill.
 
-Draws zero-focus-steal, click-through transparent Tkinter overlays positioned directly
-in virtual screen coordinates over detected QR codes, plus a lightweight floating radar
-reticle near the cursor during Hold-to-Scan mode.
+Draws surgical 2px emerald corner ticks positioned in virtual screen coordinates
+over detected QR codes with smooth opacity fade, plus a minimalist compact
+Hold-to-Scan status pill with a quiet pulsing emerald dot and native Windows 11
+DWM rounded corners. Zero focus steal, click-through across all monitors.
 """
 
 from __future__ import annotations
@@ -12,28 +13,19 @@ import math
 import sys
 import time
 import tkinter as tk
+from tkinter import font as tkfont
 from typing import Sequence
 
 from screenqr.contracts import BoundingBox, MonitorInfo, Point, QRDetection
+from screenqr.ui.theme import (
+    apply_native_window_chrome,
+    blend_hex,
+    draw_rounded_rect,
+    get_palette,
+    ui_font,
+)
 
-# Pure dark-glass visual palette (locked across ScreenQR UI)
-SURFACE_BG = "#0B0F17"
-CARD_BG = "#131A26"
-CARD_BORDER = "#1E293B"
-EMERALD = "#10B981"
-EMERALD_BRIGHT = "#34D399"
-EMERALD_DIM = "#059669"
-EMERALD_GLOW = "#064E3B"
-CYAN = "#22D3EE"
-CYAN_BRIGHT = "#67E8F9"
-CYAN_DIM = "#0891B2"
-CYAN_GLOW = "#164E63"
-CAUTION = "#F59E0B"
-DANGER = "#EF4444"
-TEXT_PRIMARY = "#F8FAFC"
-TEXT_MUTED = "#94A3B8"
-
-# Near-black transparency colorkey used on Windows (-transparentcolor)
+# Near-black transparency colorkey used on Windows (-transparentcolor) for corner ticks
 TRANSPARENT_KEY = "#010101"
 
 # Win32 extended window styles & SetWindowPos flags
@@ -50,14 +42,6 @@ _SWP_NOMOVE = 0x0002
 _SWP_NOACTIVATE = 0x0010
 _SWP_FRAMECHANGED = 0x0020
 _SWP_SHOWWINDOW = 0x0040
-
-
-def _ui_font_family() -> str:
-    if sys.platform == "win32":
-        return "Segoe UI"
-    if sys.platform == "darwin":
-        return "SF Pro Display"
-    return "Ubuntu"
 
 
 def _normalize_point(pos: Point | tuple[int, int] | None) -> Point:
@@ -109,6 +93,7 @@ def _win32_apply_overlay_styles(
     *,
     click_through: bool = True,
     no_activate: bool = True,
+    layered: bool = True,
     x: int | None = None,
     y: int | None = None,
     width: int | None = None,
@@ -125,7 +110,11 @@ def _win32_apply_overlay_styles(
             return False
 
         is_64bit = ctypes.sizeof(ctypes.c_void_p) == 8
-        if is_64bit and hasattr(user32, "GetWindowLongPtrW") and hasattr(user32, "SetWindowLongPtrW"):
+        if (
+            is_64bit
+            and hasattr(user32, "GetWindowLongPtrW")
+            and hasattr(user32, "SetWindowLongPtrW")
+        ):
             get_long = user32.GetWindowLongPtrW
             set_long = user32.SetWindowLongPtrW
             long_type = ctypes.c_ssize_t
@@ -140,7 +129,9 @@ def _win32_apply_overlay_styles(
         set_long.restype = long_type
 
         ex_style = int(get_long(ctypes.c_void_p(hwnd), _GWL_EXSTYLE))
-        ex_style |= _WS_EX_LAYERED | _WS_EX_TOOLWINDOW | _WS_EX_TOPMOST
+        ex_style |= _WS_EX_TOOLWINDOW | _WS_EX_TOPMOST
+        if layered:
+            ex_style |= _WS_EX_LAYERED
         if click_through:
             ex_style |= _WS_EX_TRANSPARENT
         if no_activate:
@@ -183,7 +174,7 @@ def _win32_apply_overlay_styles(
         return False
 
 
-def _configure_transparent_window(win: tk.Toplevel) -> str:
+def _configure_transparent_window(win: tk.Toplevel, fallback_bg: str) -> str:
     """Configure borderless transparent topmost window cross-OS and return canvas bg color."""
     win.overrideredirect(True)
     try:
@@ -197,8 +188,8 @@ def _configure_transparent_window(win: tk.Toplevel) -> str:
             win.attributes("-transparentcolor", TRANSPARENT_KEY)
             return TRANSPARENT_KEY
         except tk.TclError:
-            win.configure(bg=SURFACE_BG)
-            return SURFACE_BG
+            win.configure(bg=fallback_bg)
+            return fallback_bg
 
     if sys.platform == "darwin":
         try:
@@ -207,23 +198,22 @@ def _configure_transparent_window(win: tk.Toplevel) -> str:
             return "systemTransparent"
         except tk.TclError:
             try:
-                win.attributes("-alpha", 0.85)
+                win.attributes("-alpha", 0.90)
             except tk.TclError:
                 pass
-            win.configure(bg=SURFACE_BG)
-            return SURFACE_BG
+            win.configure(bg=fallback_bg)
+            return fallback_bg
 
-    # Linux / other X11/Wayland compositors: graceful translucent fallback
     try:
         win.attributes("-type", "splash")
     except tk.TclError:
         pass
     try:
-        win.attributes("-alpha", 0.85)
+        win.attributes("-alpha", 0.90)
     except tk.TclError:
         pass
-    win.configure(bg=SURFACE_BG)
-    return SURFACE_BG
+    win.configure(bg=fallback_bg)
+    return fallback_bg
 
 
 def _set_geometry_virtual(win: tk.Toplevel, x: int, y: int, width: int, height: int) -> None:
@@ -232,8 +222,6 @@ def _set_geometry_virtual(win: tk.Toplevel, x: int, y: int, width: int, height: 
     h = max(1, int(height))
     xi = int(x)
     yi = int(y)
-    # In Tk, "+-100" anchors relative to primary origin (negative left monitor),
-    # whereas "-100" anchors relative to right edge.
     try:
         win.geometry(f"{w}x{h}+{xi}+{yi}")
     except tk.TclError:
@@ -253,26 +241,14 @@ def _draw_rounded_rect(
     width: float = 1.0,
     tags: str | tuple[str, ...] = (),
 ) -> int:
-    """Draw a smooth rounded rectangle polygon on a Tkinter Canvas."""
-    r = max(0.0, min(radius, (x2 - x1) / 2.0, (y2 - y1) / 2.0))
-    pts = [
-        x1 + r, y1,
-        x2 - r, y1,
-        x2, y1,
-        x2, y1 + r,
-        x2, y2 - r,
-        x2, y2,
-        x2 - r, y2,
-        x1 + r, y2,
-        x1, y2,
-        x1, y2 - r,
-        x1, y1 + r,
-        x1, y1,
-    ]
-    return canvas.create_polygon(
-        pts,
-        smooth=True,
-        splinesteps=12,
+    """Draw a crisp circular-corner rounded rectangle on a Tkinter Canvas."""
+    return draw_rounded_rect(
+        canvas,
+        x1,
+        y1,
+        x2,
+        y2,
+        radius,
         fill=fill,
         outline=outline,
         width=width,
@@ -281,7 +257,7 @@ def _draw_rounded_rect(
 
 
 class _DetectionOverlayItem:
-    """Internal state for one detected QR bounding-box overlay window."""
+    """Internal state for one detected QR corner-tick overlay window."""
 
     __slots__ = (
         "window",
@@ -291,12 +267,7 @@ class _DetectionOverlayItem:
         "win_y",
         "win_w",
         "win_h",
-        "box_x1",
-        "box_y1",
-        "box_x2",
-        "box_y2",
         "is_selected",
-        "scan_band_ids",
     )
 
     def __init__(
@@ -308,10 +279,6 @@ class _DetectionOverlayItem:
         win_y: int,
         win_w: int,
         win_h: int,
-        box_x1: int,
-        box_y1: int,
-        box_x2: int,
-        box_y2: int,
         is_selected: bool,
     ) -> None:
         self.window = window
@@ -321,16 +288,11 @@ class _DetectionOverlayItem:
         self.win_y = win_y
         self.win_w = win_w
         self.win_h = win_h
-        self.box_x1 = box_x1
-        self.box_y1 = box_y1
-        self.box_x2 = box_x2
-        self.box_y2 = box_y2
         self.is_selected = is_selected
-        self.scan_band_ids: list[int] = []
 
 
 class LaserOverlay:
-    """Click-through laser detection highlight and Hold-to-Scan radar reticle.
+    """Quiet Glass click-through QR corner ticks and Hold-to-Scan radar pill.
 
     Parameters
     ----------
@@ -338,12 +300,14 @@ class LaserOverlay:
         Main Tk root window (owns event loop and timers).
     lang:
         Optional UI language ("ru" or "en") for radar pulse label.
+    theme:
+        Optional theme name ("dark" or "light").
     """
 
-    def __init__(self, tk_root: tk.Misc, lang: str = "ru") -> None:
+    def __init__(self, tk_root: tk.Misc, lang: str = "ru", theme: str = "dark") -> None:
         self.tk_root = tk_root
         self.lang = "en" if str(lang).lower().startswith("en") else "ru"
-        self._font_family = _ui_font_family()
+        self.theme = "light" if str(theme).lower() == "light" else "dark"
 
         # Active flash detection overlays
         self._flash_items: list[_DetectionOverlayItem] = []
@@ -352,17 +316,21 @@ class LaserOverlay:
         self._flash_started_at: float = 0.0
         self._flash_duration_ms: int = 1100
 
-        # Active Hold-to-Scan radar reticle
+        # Active Hold-to-Scan radar pill
         self._radar_window: tk.Toplevel | None = None
-        self._radar_canvas: tk.Canvas | None = None
+        self._radar_dot_canvas: tk.Canvas | None = None
+        self._radar_label: tk.Label | None = None
         self._radar_after_id: str | None = None
         self._radar_phase: float = 0.0
         self._radar_text: str = ""
-        self._radar_w: int = 216
-        self._radar_h: int = 44
+        self._radar_w: int = 148
+        self._radar_h: int = 34
 
     def set_language(self, lang: str) -> None:
         self.lang = "en" if str(lang).lower().startswith("en") else "ru"
+
+    def set_theme(self, theme: str) -> None:
+        self.theme = "light" if str(theme).lower() == "light" else "dark"
 
     # ------------------------------------------------------------------
     # Public API
@@ -374,7 +342,7 @@ class LaserOverlay:
         duration_ms: int = 1100,
         selected_index: int = 0,
     ) -> None:
-        """Flash crisp click-through emerald corner brackets over detected QR bboxes."""
+        """Flash surgical 2px emerald corner ticks over detected QR bboxes."""
         self._clear_flash_overlays()
         if not detections:
             return
@@ -412,30 +380,31 @@ class LaserOverlay:
         active: bool = True,
         text: str | None = None,
     ) -> None:
-        """Show, move, or hide floating translucent Hold-to-Scan radar reticle near cursor."""
+        """Show, move, or hide minimalist Hold-to-Scan radar pill near cursor."""
         if not active:
             self._clear_radar()
             return
 
         pt = _normalize_point(cursor_pos)
-        label = text if text is not None else (
-            "Scanning..." if self.lang == "en" else "Сканирую экран..."
+        label = (
+            text
+            if text is not None
+            else ("Scanning..." if self.lang == "en" else "Сканирую...")
         )
         self._radar_text = label
 
-        # Dynamic width based on label length so RU/EN never truncates
-        self._radar_w = max(188, min(280, 58 + len(label) * 8))
-        self._radar_h = 44
+        pal = get_palette(self.theme)
+        label_font = ui_font(9, "normal")
+        self._radar_w = self._measure_radar_width(label, label_font)
+        self._radar_h = 34
 
         pos_x, pos_y = self._compute_radar_position(pt, self._radar_w, self._radar_h)
 
         if self._radar_window is not None:
             try:
                 if self._radar_window.winfo_exists():
-                    if self._radar_canvas is not None:
-                        self._radar_canvas.configure(
-                            width=self._radar_w, height=self._radar_h
-                        )
+                    if self._radar_label is not None:
+                        self._radar_label.configure(text=label)
                     _set_geometry_virtual(
                         self._radar_window, pos_x, pos_y, self._radar_w, self._radar_h
                     )
@@ -443,13 +412,14 @@ class LaserOverlay:
                         self._radar_window,
                         click_through=True,
                         no_activate=True,
+                        layered=True,
                         x=pos_x,
                         y=pos_y,
                         width=self._radar_w,
                         height=self._radar_h,
                         show=False,
                     )
-                    self._render_radar_frame()
+                    self._render_radar_dot()
                     return
             except tk.TclError:
                 self._clear_radar()
@@ -457,49 +427,99 @@ class LaserOverlay:
         try:
             win = tk.Toplevel(self.tk_root)
             win.withdraw()
-            canvas_bg = _configure_transparent_window(win)
-            canvas = tk.Canvas(
+            win.overrideredirect(True)
+            win.configure(bg=pal["border_subtle"])
+            try:
+                win.attributes("-topmost", True)
+            except tk.TclError:
+                pass
+
+            shell = tk.Frame(
                 win,
-                width=self._radar_w,
-                height=self._radar_h,
-                bg=canvas_bg,
+                bg=pal["bg_surface"],
+                bd=0,
+                highlightthickness=0,
+                padx=12,
+                pady=6,
+            )
+            shell.pack(fill="both", expand=True, padx=1, pady=1)
+
+            dot_canvas = tk.Canvas(
+                shell,
+                width=16,
+                height=16,
+                bg=pal["bg_surface"],
                 highlightthickness=0,
                 bd=0,
             )
-            canvas.pack(fill="both", expand=True)
+            dot_canvas.pack(side="left", padx=(0, 8))
 
-            _set_geometry_virtual(win, pos_x, pos_y, self._radar_w, self._radar_h)
+            lbl = tk.Label(
+                shell,
+                text=label,
+                fg=pal["text_primary"],
+                bg=pal["bg_surface"],
+                font=label_font,
+                anchor="w",
+            )
+            lbl.pack(side="left")
+
             win.update_idletasks()
+            req_w = max(self._radar_w, int(win.winfo_reqwidth()) + 4)
+            req_h = max(self._radar_h, int(win.winfo_reqheight()))
+            self._radar_w = req_w
+            self._radar_h = req_h
+            pos_x, pos_y = self._compute_radar_position(pt, req_w, req_h)
+
+            _set_geometry_virtual(win, pos_x, pos_y, req_w, req_h)
+            win.update_idletasks()
+            apply_native_window_chrome(
+                win,
+                self.theme,
+                rounded=True,
+                border=True,
+                caption_color=pal["bg_surface"],
+            )
             _win32_apply_overlay_styles(
                 win,
                 click_through=True,
                 no_activate=True,
+                layered=True,
                 x=pos_x,
                 y=pos_y,
-                width=self._radar_w,
-                height=self._radar_h,
+                width=req_w,
+                height=req_h,
                 show=False,
             )
             try:
-                win.attributes("-alpha", 0.94)
+                win.attributes("-alpha", 0.96)
             except tk.TclError:
                 pass
             win.deiconify()
+            apply_native_window_chrome(
+                win,
+                self.theme,
+                rounded=True,
+                border=True,
+                caption_color=pal["bg_surface"],
+            )
             _win32_apply_overlay_styles(
                 win,
                 click_through=True,
                 no_activate=True,
+                layered=True,
                 x=pos_x,
                 y=pos_y,
-                width=self._radar_w,
-                height=self._radar_h,
+                width=req_w,
+                height=req_h,
                 show=True,
             )
 
             self._radar_window = win
-            self._radar_canvas = canvas
+            self._radar_dot_canvas = dot_canvas
+            self._radar_label = lbl
             self._radar_phase = 0.0
-            self._render_radar_frame()
+            self._render_radar_dot()
             self._schedule_radar_tick()
         except tk.TclError:
             self._clear_radar()
@@ -510,7 +530,7 @@ class LaserOverlay:
         self._clear_radar()
 
     # ------------------------------------------------------------------
-    # Detection Overlay Construction & Shimmer Animation
+    # Detection Overlay Construction & Smooth Fade
     # ------------------------------------------------------------------
 
     def _create_detection_window(
@@ -524,9 +544,9 @@ class LaserOverlay:
         bw = max(24, int(bbox.width))
         bh = max(24, int(bbox.height))
 
-        pad_side = 18
-        pad_top = 34 if show_badge else 18
-        pad_bottom = 18
+        pad_side = 10
+        pad_top = 28 if show_badge else 10
+        pad_bottom = 10
 
         win_x = int(bbox.x) - pad_side
         win_y = int(bbox.y) - pad_top
@@ -538,10 +558,12 @@ class LaserOverlay:
         box_x2 = pad_side + bw
         box_y2 = pad_top + bh
 
+        pal = get_palette(self.theme)
+
         try:
             win = tk.Toplevel(self.tk_root)
             win.withdraw()
-            canvas_bg = _configure_transparent_window(win)
+            canvas_bg = _configure_transparent_window(win, pal["bg_canvas"])
 
             canvas = tk.Canvas(
                 win,
@@ -555,9 +577,6 @@ class LaserOverlay:
 
             self._draw_detection_chrome(
                 canvas=canvas,
-                det=det,
-                win_x=win_x,
-                win_y=win_y,
                 box_x1=box_x1,
                 box_y1=box_y1,
                 box_x2=box_x2,
@@ -573,17 +592,23 @@ class LaserOverlay:
                 win,
                 click_through=True,
                 no_activate=True,
+                layered=True,
                 x=win_x,
                 y=win_y,
                 width=win_w,
                 height=win_h,
                 show=False,
             )
+            try:
+                win.attributes("-alpha", 0.96)
+            except tk.TclError:
+                pass
             win.deiconify()
             _win32_apply_overlay_styles(
                 win,
                 click_through=True,
                 no_activate=True,
+                layered=True,
                 x=win_x,
                 y=win_y,
                 width=win_w,
@@ -598,10 +623,6 @@ class LaserOverlay:
                 win_y=win_y,
                 win_w=win_w,
                 win_h=win_h,
-                box_x1=box_x1,
-                box_y1=box_y1,
-                box_x2=box_x2,
-                box_y2=box_y2,
                 is_selected=is_selected,
             )
         except tk.TclError:
@@ -611,9 +632,6 @@ class LaserOverlay:
         self,
         *,
         canvas: tk.Canvas,
-        det: QRDetection,
-        win_x: int,
-        win_y: int,
         box_x1: int,
         box_y1: int,
         box_x2: int,
@@ -622,99 +640,48 @@ class LaserOverlay:
         is_selected: bool,
         show_badge: bool,
     ) -> None:
+        pal = get_palette(self.theme)
         bw = max(1, box_x2 - box_x1)
         bh = max(1, box_y2 - box_y1)
-        arm = max(12, min(34, int(min(bw, bh) * 0.28)))
+        arm = max(10, min(22, int(min(bw, bh) * 0.22)))
 
-        primary = EMERALD if is_selected else CYAN
-        bright = EMERALD_BRIGHT if is_selected else CYAN_BRIGHT
-        dim = EMERALD_DIM if is_selected else CYAN_DIM
-        glow = EMERALD_GLOW if is_selected else CYAN_GLOW
+        tick_color = pal["laser_primary"] if is_selected else pal["laser_secondary"]
+        tick_width = 2.0 if is_selected else 1.5
 
-        # Subtle perimeter frame
-        canvas.create_rectangle(
-            box_x1,
-            box_y1,
-            box_x2,
-            box_y2,
-            outline=dim,
-            width=1,
-            dash=(4, 4),
-        )
-
-        # Optional rotated polygon outline when decoder supplied 4+ corner points
-        if det.polygon and len(det.polygon) >= 3:
-            poly_coords: list[float] = []
-            for p in det.polygon:
-                poly_coords.extend([p.x - win_x, p.y - win_y])
-            canvas.create_polygon(
-                poly_coords,
-                fill="",
-                outline=primary if is_selected else dim,
-                width=1.5 if is_selected else 1.0,
-            )
-
-        # Outer halo brackets + crisp inner laser brackets at all 4 corners
+        # Surgical 2px corner ticks (no loud boxes or glow halos)
         corners = [
-            # Top-left
             (box_x1, box_y1 + arm, box_x1, box_y1, box_x1 + arm, box_y1),
-            # Top-right
             (box_x2 - arm, box_y1, box_x2, box_y1, box_x2, box_y1 + arm),
-            # Bottom-right
             (box_x2, box_y2 - arm, box_x2, box_y2, box_x2 - arm, box_y2),
-            # Bottom-left
             (box_x1 + arm, box_y2, box_x1, box_y2, box_x1, box_y2 - arm),
         ]
         for coords in corners:
             canvas.create_line(
                 *coords,
-                fill=glow,
-                width=7 if is_selected else 5,
+                fill=tick_color,
+                width=tick_width,
                 capstyle="round",
-                joinstyle="round",
-            )
-            canvas.create_line(
-                *coords,
-                fill=primary,
-                width=3.5 if is_selected else 2.5,
-                capstyle="round",
-                joinstyle="round",
-            )
-            canvas.create_line(
-                *coords,
-                fill=bright,
-                width=1.2,
-                capstyle="round",
-                joinstyle="round",
+                joinstyle="miter",
             )
 
-        # Tiny corner reticle anchor dots on selected box
-        if is_selected:
-            dot_r = 2.5
-            for cx, cy in (
-                (box_x1, box_y1),
-                (box_x2, box_y1),
-                (box_x2, box_y2),
-                (box_x1, box_y2),
-            ):
-                canvas.create_oval(
-                    cx - dot_r,
-                    cy - dot_r,
-                    cx + dot_r,
-                    cy + dot_r,
-                    fill=CYAN_BRIGHT,
-                    outline="",
-                )
-
-        # Numbered badge (#1, #2, ...) when multiple QR codes are detected
+        # Tiny quiet monochrome #1/#2 pill ONLY when multiple QR codes are detected
         if show_badge:
             badge_text = f"#{index + 1}"
-            badge_w = max(32, 16 + len(badge_text) * 8)
-            badge_h = 22
+            badge_w = max(26, 12 + len(badge_text) * 7)
+            badge_h = 19
             bx1 = box_x1
-            by1 = max(2, box_y1 - badge_h - 6)
+            by1 = max(2, box_y1 - badge_h - 5)
             bx2 = bx1 + badge_w
             by2 = by1 + badge_h
+
+            if is_selected:
+                fill = pal["cta_bg"]
+                outline = pal["cta_bg"]
+                fg = pal["cta_text"]
+            else:
+                fill = pal["bg_surface"]
+                outline = pal["border_subtle"]
+                fg = pal["text_secondary"]
 
             _draw_rounded_rect(
                 canvas,
@@ -722,17 +689,17 @@ class LaserOverlay:
                 by1,
                 bx2,
                 by2,
-                radius=7,
-                fill=SURFACE_BG if is_selected else CARD_BG,
-                outline=primary,
-                width=1.5,
+                radius=6,
+                fill=fill,
+                outline=outline,
+                width=1.0,
             )
             canvas.create_text(
-                (bx1 + bx2) / 2,
-                (by1 + by2) / 2,
+                (bx1 + bx2) / 2.0,
+                (by1 + by2) / 2.0,
                 text=badge_text,
-                fill=TEXT_PRIMARY if is_selected else CYAN_BRIGHT,
-                font=(self._font_family, 9, "bold"),
+                fill=fg,
+                font=ui_font(8, "bold"),
             )
 
     def _schedule_flash_frame(self) -> None:
@@ -742,23 +709,19 @@ class LaserOverlay:
         elapsed_ms = (time.perf_counter() - self._flash_started_at) * 1000.0
         progress = min(1.0, max(0.0, elapsed_ms / max(1.0, float(self._flash_duration_ms))))
 
-        # Smooth ping-pong scanline sweep (0 -> 1 -> 0)
-        sweep = 1.0 - abs(2.0 * ((progress * 1.4) % 1.0) - 1.0)
-        # Smooth ease-in-out
-        sweep = sweep * sweep * (3.0 - 2.0 * sweep)
-
-        # Gentle fade-out in final 28% of duration
-        alpha = 1.0
-        if progress > 0.72:
-            alpha = max(0.05, 1.0 - (progress - 0.72) / 0.28)
+        # Hold cleanly, then smooth ease-out fade in final 35% of duration
+        alpha = 0.96
+        if progress > 0.65:
+            t = (progress - 0.65) / 0.35
+            eased = 1.0 - (1.0 - t) * (1.0 - t)
+            alpha = max(0.04, 0.96 * (1.0 - eased))
 
         alive_items: list[_DetectionOverlayItem] = []
         for item in self._flash_items:
             try:
                 if not item.window.winfo_exists():
                     continue
-                self._update_scanline(item, sweep)
-                if alpha < 0.99:
+                if alpha < 0.95:
                     try:
                         item.window.attributes("-alpha", round(alpha, 3))
                     except tk.TclError:
@@ -771,44 +734,10 @@ class LaserOverlay:
         if self._flash_items and progress < 1.0:
             try:
                 self._flash_anim_after_id = self.tk_root.after(
-                    30, self._schedule_flash_frame
+                    33, self._schedule_flash_frame
                 )
             except tk.TclError:
                 self._flash_anim_after_id = None
-
-    def _update_scanline(self, item: _DetectionOverlayItem, sweep: float) -> None:
-        canvas = item.canvas
-        for cid in item.scan_band_ids:
-            try:
-                canvas.delete(cid)
-            except tk.TclError:
-                pass
-        item.scan_band_ids.clear()
-
-        bh = item.box_y2 - item.box_y1
-        if bh < 16:
-            return
-
-        y = item.box_y1 + 4 + sweep * max(1.0, bh - 8)
-        x1 = item.box_x1 + 3
-        x2 = item.box_x2 - 3
-        if x2 <= x1:
-            return
-
-        halo_color = EMERALD_GLOW if item.is_selected else CYAN_GLOW
-        mid_color = EMERALD if item.is_selected else CYAN_DIM
-        core_color = CYAN_BRIGHT if item.is_selected else CYAN
-
-        # Soft 3-layer laser shimmer line
-        item.scan_band_ids.append(
-            canvas.create_line(x1, y, x2, y, fill=halo_color, width=9)
-        )
-        item.scan_band_ids.append(
-            canvas.create_line(x1, y, x2, y, fill=mid_color, width=3)
-        )
-        item.scan_band_ids.append(
-            canvas.create_line(x1 + 4, y, x2 - 4, y, fill=core_color, width=1.2)
-        )
 
     def _clear_flash_overlays(self) -> None:
         if self._flash_anim_after_id is not None:
@@ -834,18 +763,25 @@ class LaserOverlay:
         self._flash_items.clear()
 
     # ------------------------------------------------------------------
-    # Hold-to-Scan Radar Reticle
+    # Hold-to-Scan Minimalist Radar Pill
     # ------------------------------------------------------------------
+
+    def _measure_radar_width(self, label: str, font_spec: tuple[Any, ...]) -> int:
+        try:
+            f = tkfont.Font(root=self.tk_root, font=font_spec)
+            text_w = int(f.measure(label))
+            return max(124, min(260, text_w + 54))
+        except Exception:
+            return max(128, min(260, 54 + len(label) * 8))
 
     def _compute_radar_position(self, pt: Point, width: int, height: int) -> tuple[int, int]:
         wa_left, wa_top, wa_w, wa_h = _get_work_area_for_point(self.tk_root, pt)
         margin = 12
-        offset = 22
+        offset = 20
 
         x = pt.x + offset
         y = pt.y + offset
 
-        # Flip to left/above cursor if near right/bottom edge of work area
         if x + width + margin > wa_left + wa_w:
             x = pt.x - width - offset
         if y + height + margin > wa_top + wa_h:
@@ -855,8 +791,8 @@ class LaserOverlay:
         y = max(wa_top + margin, min(y, wa_top + wa_h - height - margin))
         return (int(x), int(y))
 
-    def _render_radar_frame(self) -> None:
-        canvas = self._radar_canvas
+    def _render_radar_dot(self) -> None:
+        canvas = self._radar_dot_canvas
         if canvas is None:
             return
         try:
@@ -864,94 +800,32 @@ class LaserOverlay:
         except tk.TclError:
             return
 
-        w = self._radar_w
-        h = self._radar_h
-        phase = self._radar_phase
+        pal = get_palette(self.theme)
+        cx, cy = 8.0, 8.0
+        pulse = 0.5 + 0.5 * math.sin(self._radar_phase)
 
-        # Dark-glass pill backdrop
-        _draw_rounded_rect(
-            canvas,
-            1,
-            1,
-            w - 2,
-            h - 2,
-            radius=13,
-            fill=SURFACE_BG,
-            outline=EMERALD,
-            width=1.4,
-        )
-        _draw_rounded_rect(
-            canvas,
-            3,
-            3,
-            w - 4,
-            h - 4,
-            radius=11,
-            fill=CARD_BG,
-            outline="",
-            width=0,
-        )
-
-        # Animated radar reticle on the left
-        cx = 23
-        cy = h / 2.0
-        base_r = 12.0
-
-        # Static faint reticle ring
+        # Quiet breathing halo ring
+        ring_r = 4.2 + pulse * 2.8
+        ring_color = blend_hex(pal["bg_surface"], pal["accent_success"], 0.22 + 0.35 * (1.0 - pulse))
         canvas.create_oval(
-            cx - base_r,
-            cy - base_r,
-            cx + base_r,
-            cy + base_r,
-            outline=EMERALD_GLOW,
+            cx - ring_r,
+            cy - ring_r,
+            cx + ring_r,
+            cy + ring_r,
+            fill="",
+            outline=ring_color,
             width=1.2,
         )
 
-        # Expanding pulse ring
-        pulse_t = (phase / (2.0 * math.pi)) % 1.0
-        pulse_r = 3.5 + pulse_t * 10.5
-        pulse_color = EMERALD if pulse_t < 0.55 else EMERALD_DIM
+        # Core 6px emerald status dot
+        dot_r = 2.8 + pulse * 0.5
         canvas.create_oval(
-            cx - pulse_r,
-            cy - pulse_r,
-            cx + pulse_r,
-            cy + pulse_r,
-            outline=pulse_color,
-            width=1.5,
-        )
-
-        # Rotating cyan sweep arc
-        start_deg = (math.degrees(phase) * 2.0) % 360.0
-        canvas.create_arc(
-            cx - base_r,
-            cy - base_r,
-            cx + base_r,
-            cy + base_r,
-            start=start_deg,
-            extent=95,
-            style="arc",
-            outline=CYAN,
-            width=2.0,
-        )
-
-        # Solid emerald core dot
-        canvas.create_oval(
-            cx - 3.2,
-            cy - 3.2,
-            cx + 3.2,
-            cy + 3.2,
-            fill=EMERALD_BRIGHT,
+            cx - dot_r,
+            cy - dot_r,
+            cx + dot_r,
+            cy + dot_r,
+            fill=pal["accent_success"],
             outline="",
-        )
-
-        # Status text
-        canvas.create_text(
-            44,
-            cy,
-            anchor="w",
-            text=self._radar_text,
-            fill=TEXT_PRIMARY,
-            font=(self._font_family, 10, "bold"),
         )
 
     def _schedule_radar_tick(self) -> None:
@@ -961,9 +835,9 @@ class LaserOverlay:
             if not self._radar_window.winfo_exists():
                 self._clear_radar()
                 return
-            self._radar_phase = (self._radar_phase + 0.24) % (2.0 * math.pi)
-            self._render_radar_frame()
-            self._radar_after_id = self.tk_root.after(40, self._schedule_radar_tick)
+            self._radar_phase = (self._radar_phase + 0.22) % (2.0 * math.pi)
+            self._render_radar_dot()
+            self._radar_after_id = self.tk_root.after(45, self._schedule_radar_tick)
         except tk.TclError:
             self._clear_radar()
 
@@ -982,4 +856,5 @@ class LaserOverlay:
             except tk.TclError:
                 pass
         self._radar_window = None
-        self._radar_canvas = None
+        self._radar_dot_canvas = None
+        self._radar_label = None

@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-// MARK: - Share Extension View Controller (Screenshot -> Share -> ScreenQR Instant Overlay)
+// MARK: - Share Extension View Controller (Screenshot -> Share -> ScreenQR Quiet Glass Overlay)
 
 /// Instant iOS Share Extension enabling zero-save QR decoding directly from the Screenshot preview
 /// (`Take Screenshot -> Tap Preview -> Share -> ScreenQR`), Photos, Safari, or Telegram.
@@ -126,9 +126,7 @@ final class ShareViewController: UIViewController {
                 if let first = parsed.first {
                     if SharedHistoryStore.shared.autoCopyEnabled {
                         UIPasteboard.general.string = first.raw
-                        state.copiedBanner = lang == .ru
-                            ? "Скопировано в буфер обмена (\(Int(batch.elapsedMs.rounded())) мс)"
-                            : "Copied to clipboard (\(Int(batch.elapsedMs.rounded())) ms)"
+                        state.copiedBanner = lang == .ru ? "Скопировано" : "Copied"
                     }
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                 } else {
@@ -169,7 +167,147 @@ final class ShareViewController: UIViewController {
     }
 }
 
-// MARK: - Share Overlay Observable State & SwiftUI Sheet
+// MARK: - Quiet Glass Adaptive Tokens for Share Extension Target
+
+private struct ShareQuietGlassPalette {
+    let isDark: Bool
+    let bgSurface: Color
+    let bgElevated: Color
+    let borderSubtle: Color
+    let borderStrong: Color
+    let textPrimary: Color
+    let textSecondary: Color
+    let textMuted: Color
+    let ctaBg: Color
+    let ctaText: Color
+    let accentSuccess: Color
+    let accentCaution: Color
+    let accentCautionSoft: Color
+    let accentCautionBorder: Color
+    let accentDanger: Color
+    let accentDangerSoft: Color
+    let accentDangerBorder: Color
+    let scrim: Color
+
+    static func resolve(for colorScheme: ColorScheme) -> ShareQuietGlassPalette {
+        if colorScheme == .dark {
+            return ShareQuietGlassPalette(
+                isDark: true,
+                bgSurface: Color(shareHex: 0x13151A),
+                bgElevated: Color(shareHex: 0x1A1D24),
+                borderSubtle: Color(shareHex: 0x242832),
+                borderStrong: Color(shareHex: 0x343A46),
+                textPrimary: Color(shareHex: 0xF3F4F6),
+                textSecondary: Color(shareHex: 0x9CA3AF),
+                textMuted: Color(shareHex: 0x6B7280),
+                ctaBg: Color(shareHex: 0xF3F4F6),
+                ctaText: Color(shareHex: 0x0C0D10),
+                accentSuccess: Color(shareHex: 0x34D399),
+                accentCaution: Color(shareHex: 0xFBBF24),
+                accentCautionSoft: Color(shareHex: 0x241D0F),
+                accentCautionBorder: Color(shareHex: 0x4A3916),
+                accentDanger: Color(shareHex: 0xF87171),
+                accentDangerSoft: Color(shareHex: 0x271316),
+                accentDangerBorder: Color(shareHex: 0x542127),
+                scrim: Color(shareHex: 0x050608)
+            )
+        } else {
+            return ShareQuietGlassPalette(
+                isDark: false,
+                bgSurface: Color(shareHex: 0xFFFFFF),
+                bgElevated: Color(shareHex: 0xF1F3F6),
+                borderSubtle: Color(shareHex: 0xE4E7EC),
+                borderStrong: Color(shareHex: 0xCFD5DF),
+                textPrimary: Color(shareHex: 0x111318),
+                textSecondary: Color(shareHex: 0x4B5563),
+                textMuted: Color(shareHex: 0x7C8594),
+                ctaBg: Color(shareHex: 0x111318),
+                ctaText: Color(shareHex: 0xFFFFFF),
+                accentSuccess: Color(shareHex: 0x059669),
+                accentCaution: Color(shareHex: 0xD97706),
+                accentCautionSoft: Color(shareHex: 0xFFFBEB),
+                accentCautionBorder: Color(shareHex: 0xFDE68A),
+                accentDanger: Color(shareHex: 0xDC2626),
+                accentDangerSoft: Color(shareHex: 0xFEF2F2),
+                accentDangerBorder: Color(shareHex: 0xFECACA),
+                scrim: Color(shareHex: 0x0C0D10)
+            )
+        }
+    }
+
+    func riskAccent(for level: RiskLevel) -> Color {
+        switch level {
+        case .safe: return accentSuccess
+        case .caution: return accentCaution
+        case .danger: return accentDanger
+        }
+    }
+
+    func riskSoftBackground(for level: RiskLevel) -> Color {
+        switch level {
+        case .safe: return bgElevated
+        case .caution: return accentCautionSoft
+        case .danger: return accentDangerSoft
+        }
+    }
+
+    func riskBorder(for level: RiskLevel) -> Color {
+        switch level {
+        case .safe: return borderSubtle
+        case .caution: return accentCautionBorder
+        case .danger: return accentDangerBorder
+        }
+    }
+}
+
+private extension Color {
+    init(shareHex hex: UInt32) {
+        let r = Double((hex >> 16) & 0xFF) / 255.0
+        let g = Double((hex >> 8) & 0xFF) / 255.0
+        let b = Double(hex & 0xFF) / 255.0
+        self.init(.sRGB, red: r, green: g, blue: b, opacity: 1.0)
+    }
+}
+
+private func conciseShareSecondaryLine(for payload: ParsedPayload) -> String? {
+    switch payload.kind {
+    case .url:
+        if payload.riskLevel == .danger && payload.actionURL == nil {
+            let sub = payload.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (sub.isEmpty || sub == payload.title) ? nil : sub
+        }
+        guard let comps = URLComponents(string: payload.raw) else { return nil }
+        var detail = comps.path
+        if let query = comps.percentEncodedQuery, !query.isEmpty {
+            detail += "?\(query)"
+        }
+        if let fragment = comps.percentEncodedFragment, !fragment.isEmpty {
+            detail += "#\(fragment)"
+        }
+        let cleaned = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (cleaned.isEmpty || cleaned == "/") ? nil : cleaned
+
+    case .messenger:
+        if let handle = payload.fields["handle"], !handle.isEmpty {
+            return URLComponents(string: payload.raw)?.host
+        }
+        let sub = payload.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (sub.isEmpty || sub == payload.title) ? nil : sub
+
+    case .text:
+        if payload.displayRaw != payload.title {
+            return payload.displayRaw
+        }
+        let sub = payload.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return sub.isEmpty ? nil : sub
+
+    default:
+        let sub = payload.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (sub.isEmpty || sub == payload.title) ? nil : sub
+    }
+}
+
+// MARK: - Share Overlay Observable State & Quiet Glass SwiftUI Sheet
 
 @MainActor
 private final class ShareDecoderState: ObservableObject {
@@ -185,77 +323,97 @@ private struct ShareOverlayView: View {
     @ObservedObject var state: ShareDecoderState
     let onOpenURL: (URL) -> Void
     let onClose: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    init(
+        state: ShareDecoderState,
+        onOpenURL: @escaping (URL) -> Void,
+        onClose: @escaping () -> Void
+    ) {
+        self.state = state
+        self.onOpenURL = onOpenURL
+        self.onClose = onClose
+    }
 
     private var ru: Bool { state.language == .ru }
+    private var palette: ShareQuietGlassPalette { ShareQuietGlassPalette.resolve(for: colorScheme) }
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.45)
+            palette.scrim.opacity(palette.isDark ? 0.56 : 0.32)
                 .ignoresSafeArea()
                 .onTapGesture(perform: onClose)
 
             VStack(spacing: 14) {
-                // Header
-                HStack {
-                    HStack(spacing: 8) {
-                        Image(systemName: "qrcode.viewfinder")
-                            .font(.headline)
-                            .foregroundStyle(.cyan)
-                        Text("ScreenQR")
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(.white)
+                // Quiet Header Row
+                HStack(spacing: 8) {
+                    Image(systemName: "qrcode.viewfinder")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.textPrimary)
+                    Text("ScreenQR")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.textPrimary)
+
+                    if state.elapsedMs > 0 {
+                        Text("·")
+                            .font(.caption)
+                            .foregroundStyle(palette.textMuted)
+                        Text("\(Int(state.elapsedMs.rounded())) \(ru ? "мс" : "ms")")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(palette.textMuted)
+                    }
+
+                    if let banner = state.copiedBanner {
+                        Text("·")
+                            .font(.caption)
+                            .foregroundStyle(palette.textMuted)
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(palette.accentSuccess)
+                                .frame(width: 6, height: 6)
+                            Text(banner)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(palette.textSecondary)
+                        }
                     }
 
                     Spacer()
 
-                    if state.elapsedMs > 0 {
-                        Text("\(Int(state.elapsedMs.rounded())) ms")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.55))
-                    }
-
                     Button(action: onClose) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.title3)
-                            .foregroundStyle(.white.opacity(0.65))
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.textMuted)
+                            .frame(width: 28, height: 28)
+                            .background(palette.bgElevated, in: Circle())
+                            .overlay(Circle().stroke(palette.borderSubtle, lineWidth: 1))
                     }
+                    .buttonStyle(.plain)
                 }
 
                 if state.isLoading {
                     VStack(spacing: 10) {
-                        ProgressView().tint(.cyan)
+                        ProgressView()
+                            .tint(palette.textPrimary)
                         Text(ru ? "Распознавание Apple Vision..." : "Decoding with Apple Vision...")
                             .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.8))
+                            .foregroundStyle(palette.textSecondary)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 24)
                 } else if let error = state.errorMessage {
                     VStack(spacing: 10) {
-                        Image(systemName: "qrcode")
-                            .font(.largeTitle)
-                            .foregroundStyle(.orange)
+                        Image(systemName: "qrcode.viewfinder")
+                            .font(.title2)
+                            .foregroundStyle(palette.textMuted)
                         Text(error)
                             .font(.subheadline)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(palette.textSecondary)
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
                 } else {
-                    if let banner = state.copiedBanner {
-                        HStack(spacing: 6) {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                            Text(banner).font(.caption.weight(.semibold))
-                            Spacer()
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(Color.green.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
-                        .foregroundStyle(.green)
-                    }
-
-                    ScrollView {
+                    ScrollView(showsIndicators: false) {
                         VStack(spacing: 12) {
                             ForEach(state.payloads) { payload in
                                 sharePayloadRow(payload)
@@ -267,78 +425,87 @@ private struct ShareOverlayView: View {
 
                 Button(action: onClose) {
                     Text(ru ? "Готово" : "Done")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.subheadline.weight(.medium))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 11)
-                        .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
-                        .foregroundStyle(.white)
+                        .background(palette.bgElevated, in: Capsule())
+                        .overlay(Capsule().stroke(palette.borderSubtle, lineWidth: 1))
+                        .foregroundStyle(palette.textPrimary)
                 }
+                .buttonStyle(.plain)
             }
             .padding(18)
             .background(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Color(red: 0.08, green: 0.10, blue: 0.15).opacity(0.96))
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(palette.bgSurface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(Color.cyan.opacity(0.35), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(palette.borderSubtle, lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.55), radius: 24, y: 12)
+            .shadow(color: Color.black.opacity(palette.isDark ? 0.48 : 0.16), radius: 22, y: 10)
             .padding(.horizontal, 18)
         }
-        .preferredColorScheme(.dark)
     }
 
     private func sharePayloadRow(_ payload: ParsedPayload) -> some View {
-        let riskColor: Color = payload.riskLevel == .danger ? .red : (payload.riskLevel == .caution ? .orange : .green)
+        let secondaryLine = conciseShareSecondaryLine(for: payload)
 
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
                 Image(systemName: payload.kind.sfSymbol)
-                    .foregroundStyle(riskColor)
-                Text(payload.title)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(palette.textSecondary)
+                Text(payload.kind.displayName(lang: state.language))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(palette.textSecondary)
                 Spacer()
-                Text(payload.riskLevel.badgeLabel(lang: state.language))
-                    .font(.caption2.weight(.bold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(riskColor.opacity(0.16), in: Capsule())
-                    .foregroundStyle(riskColor)
+                if payload.riskLevel != .safe {
+                    Text(payload.riskLevel.badgeLabel(lang: state.language))
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(palette.riskSoftBackground(for: payload.riskLevel), in: Capsule())
+                        .overlay(Capsule().stroke(palette.riskBorder(for: payload.riskLevel), lineWidth: 1))
+                        .foregroundStyle(palette.riskAccent(for: payload.riskLevel))
+                }
             }
 
-            Text(payload.displayRaw)
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.82))
-                .lineLimit(4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
-                .background(Color.black.opacity(0.32), in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(payload.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(2)
 
-            if !payload.riskReasons.isEmpty {
-                ForEach(payload.riskReasons, id: \.self) { reason in
-                    Label(reason, systemImage: "exclamationmark.shield.fill")
-                        .font(.caption2)
-                        .foregroundStyle(riskColor)
+                if let secondaryLine {
+                    Text(secondaryLine)
+                        .font(.caption)
+                        .foregroundStyle(palette.textSecondary)
+                        .lineLimit(2)
                 }
+            }
+
+            if payload.riskLevel != .safe && !payload.riskReasons.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(payload.riskReasons, id: \.self) { reason in
+                        Label(reason, systemImage: "exclamationmark.shield")
+                            .font(.caption2)
+                            .foregroundStyle(palette.riskAccent(for: payload.riskLevel))
+                    }
+                }
+                .padding(9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    palette.riskSoftBackground(for: payload.riskLevel),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(palette.riskBorder(for: payload.riskLevel), lineWidth: 1)
+                )
             }
 
             HStack(spacing: 8) {
-                Button {
-                    UIPasteboard.general.string = payload.raw
-                    state.copiedBanner = ru ? "Скопировано!" : "Copied!"
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                } label: {
-                    Label(ru ? "Копировать" : "Copy", systemImage: "doc.on.clipboard")
-                        .font(.caption.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                        .foregroundStyle(.white)
-                }
-
                 if let url = payload.actionURL, payload.riskLevel != .danger {
                     Button {
                         onOpenURL(url)
@@ -346,14 +513,44 @@ private struct ShareOverlayView: View {
                         Text(payload.primaryLabel)
                             .font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 9)
-                            .background(Color.cyan, in: RoundedRectangle(cornerRadius: 10))
-                            .foregroundStyle(.black)
+                            .padding(.vertical, 10)
+                            .background(palette.ctaBg, in: Capsule())
+                            .foregroundStyle(palette.ctaText)
                     }
+                    .buttonStyle(.plain)
                 }
+
+                Button {
+                    UIPasteboard.general.string = payload.raw
+                    state.copiedBanner = ru ? "Скопировано" : "Copied"
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                } label: {
+                    Label(ru ? "Копировать" : "Copy", systemImage: "doc.on.clipboard")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(
+                            (payload.actionURL == nil || payload.riskLevel == .danger) ? palette.ctaBg : palette.bgElevated,
+                            in: Capsule()
+                        )
+                        .overlay(
+                            Capsule().stroke(
+                                (payload.actionURL == nil || payload.riskLevel == .danger) ? Color.clear : palette.borderSubtle,
+                                lineWidth: 1
+                            )
+                        )
+                        .foregroundStyle(
+                            (payload.actionURL == nil || payload.riskLevel == .danger) ? palette.ctaText : palette.textPrimary
+                        )
+                }
+                .buttonStyle(.plain)
             }
         }
-        .padding(12)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+        .padding(14)
+        .background(palette.bgElevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(palette.borderSubtle, lineWidth: 1)
+        )
     }
 }

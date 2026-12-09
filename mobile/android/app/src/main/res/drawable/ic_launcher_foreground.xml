@@ -4,19 +4,20 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Emerald corner brackets -->
+    <!-- Subtle obsidian hairline corner brackets -->
     <path
-        android:fillColor="#10B981"
-        android:pathData="M24,42V30C24,26.7 26.7,24 30,24H42V30H30V42H24ZM66,24H78C81.3,24 84,26.7 84,30V42H78V30H66V24ZM30,78H42V84H30C26.7,84 24,81.3 24,78V66H30V78ZM78,66H84V78C84,81.3 81.3,84 78,84H66V78H78V66Z" />
-    <!-- Crisp white QR finder blocks -->
+        android:fillColor="#343A46"
+        android:pathData="M26,41V31C26,28.2 28.2,26 31,26H41V29.5H31C30.2,29.5 29.5,30.2 29.5,31V41H26ZM67,26H77C79.8,26 82,28.2 82,31V41H78.5V31C78.5,30.2 77.8,29.5 77,29.5H67V26ZM31,78.5H41V82H31C28.2,82 26,79.8 26,77V67H29.5V77C29.5,77.8 30.2,78.5 31,78.5ZM78.5,67H82V77C82,79.8 79.8,82 77,82H67V78.5H77C77.8,78.5 78.5,77.8 78.5,77V67Z" />
+    <!-- Crisp monochrome QR finder blocks -->
     <path
-        android:fillColor="#F8FAFC"
-        android:pathData="M35,35H51V51H35V35ZM40,40V46H46V40H40ZM57,35H73V51H57V35ZM62,40V46H68V40H62ZM35,57H51V73H35V57ZM40,62V68H46V62H40Z" />
-    <!-- Cyan accent modules & laser line -->
+        android:fillColor="#F3F4F6"
+        android:pathData="M35,35H51V51H35V35ZM39.5,39.5V46.5H46.5V39.5H39.5ZM57,35H73V51H57V35ZM61.5,39.5V46.5H68.5V39.5H61.5ZM35,57H51V73H35V57ZM39.5,61.5V68.5H46.5V61.5H39.5Z" />
+    <!-- Minimal secondary monochrome modules -->
     <path
-        android:fillColor="#22D3EE"
-        android:pathData="M57,57H64V64H57V57ZM66,66H73V73H66V66ZM66,57H73V62H66V57ZM57,66H62V73H57V66Z" />
+        android:fillColor="#9CA3AF"
+        android:pathData="M57,57H63V63H57V57ZM67,57H73V62H67V57ZM57,67H62V73H57V67Z" />
+    <!-- Restrained single Quiet Glass emerald status dot -->
     <path
-        android:fillColor="#10B981"
-        android:pathData="M28,52.5H80V55.5H28Z" />
+        android:fillColor="#34D399"
+        android:pathData="M70,66A4,4 0 1,0 70,74A4,4 0 1,0 70,66Z" />
 </vector>

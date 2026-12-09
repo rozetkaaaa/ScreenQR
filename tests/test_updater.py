@@ -1011,8 +1011,10 @@ def test_generate_version_manifest_cli_partial_assets_and_default_version(tmp_pa
     )
     assert proc.returncode == 0, proc.stderr
     manifest = json.loads(out_json.read_text(encoding="utf-8"))
-    assert manifest["version"] == "1.1.0"
-    assert manifest["tag"] == "v1.1.0"
+    from screenqr import __version__ as _pkg_version
+
+    assert manifest["version"] == _pkg_version
+    assert manifest["tag"] == f"v{_pkg_version}"
     assert list(manifest["assets"].keys()) == ["windows_exe"]
     assert manifest["assets"]["windows_exe"]["size"] == len(b"only-exe")
 

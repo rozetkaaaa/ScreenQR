@@ -113,7 +113,7 @@ public final class UpdateChecker: ObservableObject {
            !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return raw.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return "1.1.0"
+        return "1.2.0"
     }
 
     /// Checks `https://rozetkaaaa.github.io/ScreenQR/version.json` (with fallback to GitHub Releases API)

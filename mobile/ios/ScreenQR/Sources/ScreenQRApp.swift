@@ -14,7 +14,7 @@ struct ScreenQRApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(viewModel: viewModel)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(viewModel.appearanceMode.colorScheme)
                 .onOpenURL { url in
                     viewModel.handleIncomingURL(url)
                 }

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "screenqr"
-version = "1.1.0"
+version = "1.2.0"
 description = "Ultra-fast cross-OS on-screen QR code scanner with global hotkeys, hold-to-scan radar, laser HUD, reboot persistence, OTA auto-updates, and mobile companion."
 requires-python = ">=3.10"
 dependencies = [

@@ -15,8 +15,9 @@
 
     <!-- Main Dashboard & Onboarding -->
     <string name="status_ready">Мгновенный скан активен</string>
-    <string name="status_setup_needed">Рекомендуется быстрая настройка</string>
-    <string name="reboot_safe_note">Автозапуск после каждой перезагрузки</string>
+    <string name="status_setup_needed">Нужна быстрая настройка</string>
+    <string name="reboot_safe_note">Работает в фоне после перезагрузки</string>
+    <string name="reboot_paused_note">Включите спецвозможность для работы в фоне после перезагрузки</string>
 
     <string name="step_tile_title">1. Плитка в шторке уведомлений</string>
     <string name="step_tile_desc">Добавьте плитку «Сканировать QR» в быстрые настройки для сканирования в 1 касание поверх любого приложения.</string>
@@ -30,9 +31,9 @@
     <string name="step_accessibility_legacy_desc">На Android 7–10 используется системный захват экрана из плитки в шторке или кнопка «Поделиться» на любом скриншоте.</string>
     <string name="btn_enable_accessibility">Открыть спецвозможности</string>
     <string name="btn_manage_accessibility">Управление сервисом</string>
-    <string name="badge_enabled">АКТИВЕН</string>
-    <string name="badge_disabled">ВЫКЛЮЧЕН</string>
-    <string name="badge_fallback">РЕЖИМ ANDROID 7–10</string>
+    <string name="badge_enabled">Активен</string>
+    <string name="badge_disabled">Выключен</string>
+    <string name="badge_fallback">Android 7–10</string>
 
     <!-- Settings & Triggers -->
     <string name="section_triggers_title">Триггеры и поведение</string>
@@ -65,7 +66,7 @@
     <string name="result_multi_count">Найдено QR-кодов: %1$d</string>
     <string name="result_latency_ms">%1$d мс</string>
     <string name="result_copied_badge">Скопировано</string>
-    <string name="chip_qr_index">#%1$d · %2$s</string>
+    <string name="chip_qr_index">%1$d · %2$s</string>
 
     <string name="btn_copy">Копировать</string>
     <string name="btn_share">Поделиться</string>

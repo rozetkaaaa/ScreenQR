@@ -3,11 +3,12 @@
 Orchestrates:
 - Per-monitor DPI awareness and multi-monitor screen capture
 - Ultra-fast multi-stage QR decoding + semantic payload classification & security shield
-- Zero-focus-steal `LaserOverlay`, dark-glass `ActionHUD`, and `RegionSnipOverlay`
+- Zero-focus-steal `LaserOverlay`, Quiet Glass `ActionHUD`, and `RegionSnipOverlay`
 - Global hotkeys + Hold-to-Scan live radar (`HotkeyManager`)
 - System tray icon (`TrayController`), tabbed Settings/History/Mobile UI (`SettingsHistoryWindow`)
 - Single-instance lock + authenticated localhost IPC wakeup (`SingleInstanceGuard`)
 - Local LAN PWA `CompanionServer` (phone-to-desktop push & QR pairing)
+- Low-RAM lazy module loading, background idle priority & working-set trimming
 - Headless file scanning, latency benchmarking, and offline self-testing
 """
 
@@ -19,23 +20,19 @@ import os
 from pathlib import Path
 import queue
 import signal
-import sys
 import threading
 import time
-import tkinter as tk
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 import numpy as np
-from PIL import Image
-import qrcode
 
 from screenqr import __app_name__, __version__
-from screenqr.companion.server import CompanionServer
 from screenqr.contracts import (
     ActionOutcome,
     AppConfig,
     AutostartStatus,
     BoundingBox,
+    CaptureFrame,
     HistoryEntry,
     ParsedPayload,
     Point,
@@ -53,6 +50,7 @@ from screenqr.core.decoder import QRDecoder
 from screenqr.core.history import HistoryStore
 from screenqr.core.i18n import t
 from screenqr.core.instance import SingleInstanceGuard
+from screenqr.core.memory import set_process_priority, trim_working_set
 from screenqr.core.payload import parse_payload
 from screenqr.platform.autostart import (
     disable_autostart,
@@ -61,14 +59,25 @@ from screenqr.platform.autostart import (
 )
 from screenqr.platform.capture import ScreenCapturer
 from screenqr.platform.dpi import enable_dpi_awareness, get_cursor_position
-from screenqr.platform.hotkeys import HotkeyManager
-from screenqr.ui.hud import ActionHUD
-from screenqr.ui.overlay import LaserOverlay
-from screenqr.ui.settings_ui import SettingsHistoryWindow, build_test_qr_window
-from screenqr.ui.snip import RegionSnipOverlay
-from screenqr.ui.tray import TrayController, create_tray_icon_image
+
+if TYPE_CHECKING:
+    import tkinter as tk
+
+    from screenqr.companion.server import CompanionServer
+    from screenqr.platform.hotkeys import HotkeyManager
+    from screenqr.ui.hud import ActionHUD
+    from screenqr.ui.overlay import LaserOverlay
+    from screenqr.ui.settings_ui import SettingsHistoryWindow
+    from screenqr.ui.snip import RegionSnipOverlay
+    from screenqr.ui.tray import TrayController
 
 logger = logging.getLogger(__name__)
+
+_UI_POLL_ACTIVE_MS = 16
+_UI_POLL_IDLE_MS = 50
+_UI_IDLE_BACKOFF_TICKS = 10
+_STARTUP_TRIM_DELAY_MS = 3000
+_POST_SCAN_TRIM_DELAY_MS = 2000
 
 
 def _format_hotkey_label(spec: str) -> str:
@@ -93,6 +102,19 @@ def _format_hotkey_label(spec: str) -> str:
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _resolve_instance_app_id() -> str:
+    return os.environ.get("SCREENQR_INSTANCE_ID", "").strip() or "ScreenQR"
+
+
+def _release_frame_buffer(frame: CaptureFrame | None) -> None:
+    """Drop references to multi-megabyte RGB screen buffers immediately after decode."""
+    if frame is not None:
+        try:
+            frame.image = np.empty((0, 0, 3), dtype=np.uint8)
+        except Exception:
+            pass
 
 
 class ScreenQRApp:
@@ -120,9 +142,11 @@ class ScreenQRApp:
         self._latest_update_info: UpdateInfo | None = None
         self._notified_update_tag: str = ""
 
-        # Interactive daemon state (created lazily in run_tray)
+        # Interactive daemon state (created lazily in run_tray / on first use)
         self._root: tk.Tk | None = None
         self._ui_queue: queue.Queue[Callable[[], None]] = queue.Queue()
+        self._ui_idle_ticks: int = 0
+        self._trim_timer_id: str | None = None
         self._running = False
         self._paused = False
         self._scan_busy = threading.Lock()
@@ -159,6 +183,114 @@ class ScreenQRApp:
 
             self._updater = AutoUpdater(self.config, current_version=__version__)
         return self._updater
+
+    def _get_overlay(self) -> LaserOverlay | None:
+        if self._overlay is None and self._root is not None:
+            from screenqr.ui.overlay import LaserOverlay
+
+            try:
+                self._overlay = LaserOverlay(
+                    self._root,
+                    lang=self.config.language,
+                    theme=self.config.theme,
+                )
+            except TypeError:
+                self._overlay = LaserOverlay(self._root, lang=self.config.language)
+        return self._overlay
+
+    def _get_hud(self) -> ActionHUD | None:
+        if self._hud is None and self._root is not None:
+            from screenqr.ui.hud import ActionHUD
+
+            self._hud = ActionHUD(
+                self._root,
+                self.config,
+                on_primary=self._on_hud_primary,
+                on_copy=self._on_hud_copy,
+                on_rescan_snip=self.trigger_snip,
+                on_open_history=lambda: self.open_settings("history"),
+                on_select_index=self._on_hud_select_index,
+            )
+        return self._hud
+
+    def _get_snip(self) -> RegionSnipOverlay | None:
+        if self._snip is None and self._root is not None:
+            from screenqr.ui.snip import RegionSnipOverlay
+
+            try:
+                self._snip = RegionSnipOverlay(
+                    self._root,
+                    lang=self.config.language,
+                    theme=self.config.theme,
+                )
+            except TypeError:
+                self._snip = RegionSnipOverlay(self._root, lang=self.config.language)
+        return self._snip
+
+    def _get_companion(self) -> CompanionServer:
+        if self._companion is None:
+            from screenqr.companion.server import CompanionServer
+
+            self._companion = CompanionServer(
+                pwa_dir=self._pwa_dir,
+                port=self.config.companion_port,
+                on_push=self._handle_phone_push,
+            )
+        return self._companion
+
+    def _get_settings_win(self) -> SettingsHistoryWindow | None:
+        if self._settings_win is None and self._root is not None:
+            from screenqr.ui.settings_ui import SettingsHistoryWindow
+
+            self._settings_win = SettingsHistoryWindow(
+                self._root,
+                self.config,
+                history_store=self._get_history(),
+                companion_server=self._get_companion(),
+                on_config_saved=self._apply_new_config,
+                on_autostart_changed=self._toggle_autostart,
+                on_copy_text=self._copy_text_action,
+                on_open_entry=self._open_history_entry,
+                on_check_updates=self.check_for_update,
+                on_apply_update=lambda info: self.apply_update(info, dry_run=False),
+                on_show_test_qr=self.show_test_qr_window,
+            )
+            if self._latest_update_info is not None:
+                self._settings_win.set_update_info(self._latest_update_info)
+        return self._settings_win
+
+    def _cancel_memory_trim(self) -> None:
+        if self._trim_timer_id is not None and self._root is not None:
+            try:
+                self._root.after_cancel(self._trim_timer_id)
+            except Exception:
+                pass
+        self._trim_timer_id = None
+
+    def _schedule_memory_trim(self, delay_ms: int = _POST_SCAN_TRIM_DELAY_MS) -> None:
+        """Schedule a coalesced working-set trim on the Tk main thread."""
+        if not self._running or self._root is None:
+            return
+        self._cancel_memory_trim()
+        try:
+            self._trim_timer_id = self._root.after(
+                max(50, int(delay_ms)),
+                self._run_scheduled_memory_trim,
+            )
+        except Exception:
+            self._trim_timer_id = None
+
+    def _run_scheduled_memory_trim(self) -> None:
+        self._trim_timer_id = None
+        if not self._running or self._hold_active or self._scan_busy.locked():
+            return
+        stats = trim_working_set(run_gc=True)
+        logger.debug(
+            "Working-set trimmed: %.2f MB -> %.2f MB (reclaimed %.2f MB)",
+            stats["before_mb"],
+            stats["after_mb"],
+            stats["reclaimed_mb"],
+        )
 
     # ------------------------------------------------------------------
     # Auto-Update & Interactive Test QR
@@ -230,7 +362,10 @@ class ScreenQRApp:
         return outcome
 
     def show_test_qr_window(self, *, standalone: bool = False) -> tk.Toplevel | None:
-        """Open a dark-glass window with 2 scannable test QRs (normal URL + inverted Wi-Fi)."""
+        """Open a Quiet Glass window with 2 scannable test QRs (normal URL + inverted Wi-Fi)."""
+        import tkinter as tk
+        from screenqr.ui.settings_ui import build_test_qr_window
+
         if standalone or self._root is None:
             enable_dpi_awareness()
             win = build_test_qr_window(None, self.config)
@@ -379,16 +514,27 @@ class ScreenQRApp:
         t0 = time.perf_counter()
         cursor = cursor_pos if cursor_pos is not None else get_cursor_position()
 
-        if region is not None:
-            frame = self._capturer.capture_region(region)
-        else:
-            frame = self._capturer.capture_full_screen()
+        frame: CaptureFrame | None = None
+        try:
+            if region is not None:
+                frame = self._capturer.capture_region(region)
+            else:
+                frame = self._capturer.capture_full_screen()
 
-        detections, decode_ms = self._decoder.decode_frame(
-            frame,
-            cursor_pos=cursor,
-            deep=deep,
-        )
+            capture_ms = frame.capture_ms
+            frame_width = frame.width
+            frame_height = frame.height
+            backend = frame.backend
+
+            detections, decode_ms = self._decoder.decode_frame(
+                frame,
+                cursor_pos=cursor,
+                deep=deep,
+            )
+        finally:
+            _release_frame_buffer(frame)
+            frame = None
+
         payloads = [
             parse_payload(det.raw_text, lang=self.config.language)
             for det in detections
@@ -398,17 +544,19 @@ class ScreenQRApp:
         return ScanResult(
             detections=detections,
             payloads=payloads,
-            capture_ms=frame.capture_ms,
+            capture_ms=capture_ms,
             decode_ms=decode_ms,
             total_ms=total_ms,
-            frame_width=frame.width,
-            frame_height=frame.height,
-            backend=frame.backend,
+            frame_width=frame_width,
+            frame_height=frame_height,
+            backend=backend,
             timestamp_iso=_now_iso(),
         )
 
     def scan_image_file(self, image_path: str | Path, *, deep: bool = True) -> ScanResult:
         """Decode all QR codes from an image file on disk without opening any UI."""
+        from PIL import Image
+
         path = Path(image_path).expanduser()
         if not path.is_file():
             raise FileNotFoundError(
@@ -440,6 +588,9 @@ class ScreenQRApp:
 
     def run_benchmark(self, iterations: int = 5) -> dict[str, Any]:
         """Measure real screen capture + decode latency and synthetic 1080p QR decode speed."""
+        from PIL import Image
+        import qrcode
+
         enable_dpi_awareness()
         count = max(1, int(iterations))
 
@@ -491,6 +642,9 @@ class ScreenQRApp:
 
     def run_self_test(self) -> dict[str, Any]:
         """Run an end-to-end offline diagnostic across decoder, payload shield, capture, tray, and autostart."""
+        from PIL import Image
+        import qrcode
+
         t0 = time.perf_counter()
         checks: dict[str, dict[str, Any]] = {}
 
@@ -575,6 +729,9 @@ class ScreenQRApp:
 
         # 5. Tray icon rendering & companion LAN IP
         try:
+            from screenqr.companion.server import CompanionServer
+            from screenqr.ui.tray import create_tray_icon_image
+
             icon = create_tray_icon_image(size=64, state="idle")
             srv = CompanionServer(pwa_dir=self._pwa_dir, port=self.config.companion_port)
             lan_ip = srv.get_lan_ip()
@@ -616,12 +773,25 @@ class ScreenQRApp:
         """Schedule a callable to run safely on the Tkinter main thread."""
         self._ui_queue.put(fn)
 
-    def run_tray(self, *, initial_action: str | None = None) -> int:
-        """Run ScreenQR in background tray mode with global hotkeys and overlays."""
+    def run_tray(
+        self,
+        *,
+        initial_action: str | None = None,
+        ensure_running: bool = False,
+    ) -> int:
+        """Run ScreenQR in background tray mode with global hotkeys and overlays.
+
+        When ``ensure_running=True`` and another ScreenQR instance already holds
+        the single-instance lock, exits immediately with code ``0`` silently
+        without sending a ``SCAN`` IPC wakeup (for background OS watchdogs).
+        """
         enable_dpi_awareness()
 
-        guard = SingleInstanceGuard(app_id="ScreenQR", state_dir=self._config_dir)
+        guard = SingleInstanceGuard(app_id=_resolve_instance_app_id(), state_dir=self._config_dir)
         if not guard.acquire():
+            if ensure_running:
+                logger.debug("ScreenQR instance already active; --ensure-running exiting cleanly")
+                return 0
             wakeup_cmd = (initial_action or "SCAN").strip().upper()
             woke = guard.signal_existing(wakeup_cmd)
             if woke:
@@ -633,43 +803,22 @@ class ScreenQRApp:
         self._guard = guard
         guard.start_ipc_listener(self._handle_ipc_command)
 
+        # Keep idle daemon out of the way of foreground apps (boosted to high on scan)
+        set_process_priority("idle")
+
+        import tkinter as tk
+        from screenqr.platform.hotkeys import HotkeyManager
+        from screenqr.ui.tray import TrayController
+
         root = tk.Tk()
         root.withdraw()
         self._root = root
         self._running = True
-
-        # Initialize UI overlays & windows on the Tk main thread
-        self._overlay = LaserOverlay(root, lang=self.config.language)
-        self._hud = ActionHUD(
-            root,
-            self.config,
-            on_primary=self._on_hud_primary,
-            on_copy=self._on_hud_copy,
-            on_rescan_snip=self.trigger_snip,
-            on_open_history=lambda: self.open_settings("history"),
-            on_select_index=self._on_hud_select_index,
-        )
-        self._snip = RegionSnipOverlay(root, lang=self.config.language)
-        self._companion = CompanionServer(
-            pwa_dir=self._pwa_dir,
-            port=self.config.companion_port,
-            on_push=self._handle_phone_push,
-        )
-        self._settings_win = SettingsHistoryWindow(
-            root,
-            self.config,
-            history_store=self._get_history(),
-            companion_server=self._companion,
-            on_config_saved=self._apply_new_config,
-            on_autostart_changed=self._toggle_autostart,
-            on_copy_text=self._copy_text_action,
-            on_open_entry=self._open_history_entry,
-            on_check_updates=self.check_for_update,
-            on_apply_update=lambda info: self.apply_update(info, dry_run=False),
-            on_show_test_qr=self.show_test_qr_window,
-        )
+        self._ui_idle_ticks = 0
 
         # Start system tray icon in background daemon thread
+        # (LaserOverlay, ActionHUD, RegionSnipOverlay, CompanionServer, SettingsHistoryWindow
+        # are all imported & instantiated lazily on first use to minimize idle RAM!)
         self._tray = TrayController(
             lang=self.config.language,
             on_scan_now=lambda: self.post_ui(self.trigger_scan),
@@ -734,7 +883,10 @@ class ScreenQRApp:
             elif cmd == "TEST_QR":
                 root.after(120, self.show_test_qr_window)
 
-        root.after(20, self._drain_ui_queue)
+        # Trim startup working set 3 seconds after tray initialization
+        self._schedule_memory_trim(delay_ms=_STARTUP_TRIM_DELAY_MS)
+
+        root.after(_UI_POLL_ACTIVE_MS, self._drain_ui_queue)
         try:
             root.mainloop()
         except KeyboardInterrupt:
@@ -746,19 +898,31 @@ class ScreenQRApp:
     def _drain_ui_queue(self) -> None:
         if not self._running or self._root is None:
             return
+        processed = 0
         for _ in range(32):
             try:
                 fn = self._ui_queue.get_nowait()
             except queue.Empty:
                 break
+            processed += 1
             try:
                 fn()
             except Exception:
                 logger.exception("Unhandled UI callback error")
         if self._running and self._root is not None:
+            if processed > 0 or self._hold_active or self._scan_busy.locked():
+                self._ui_idle_ticks = 0
+                next_delay = _UI_POLL_ACTIVE_MS
+            else:
+                self._ui_idle_ticks = min(self._ui_idle_ticks + 1, _UI_IDLE_BACKOFF_TICKS)
+                next_delay = (
+                    _UI_POLL_IDLE_MS
+                    if self._ui_idle_ticks >= _UI_IDLE_BACKOFF_TICKS
+                    else _UI_POLL_ACTIVE_MS
+                )
             try:
-                self._root.after(20, self._drain_ui_queue)
-            except tk.TclError:
+                self._root.after(next_delay, self._drain_ui_queue)
+            except Exception:
                 pass
 
     def _handle_ipc_command(self, command: str) -> None:
@@ -783,6 +947,8 @@ class ScreenQRApp:
         if not self._scan_busy.acquire(blocking=False):
             return
 
+        self._cancel_memory_trim()
+
         if self._tray is not None:
             self._tray.set_state("scanning")
 
@@ -795,6 +961,7 @@ class ScreenQRApp:
         cursor_pos = get_cursor_position()
 
         def _worker() -> None:
+            set_process_priority("high")
             try:
                 result = self.scan_once(region=region, deep=deep, cursor_pos=cursor_pos)
                 self.post_ui(lambda: self._present_scan_result(result, cursor_pos))
@@ -802,21 +969,26 @@ class ScreenQRApp:
                 logger.exception("Screen scan failed")
                 self.post_ui(lambda e=exc: self._present_scan_error(str(e)))
             finally:
+                set_process_priority("idle")
                 self._scan_busy.release()
                 if self._tray is not None:
                     self._tray.set_state("paused" if self._paused else "idle")
+                self.post_ui(lambda: self._schedule_memory_trim(delay_ms=_POST_SCAN_TRIM_DELAY_MS))
 
         threading.Thread(target=_worker, name="ScreenQR-ScanWorker", daemon=True).start()
 
     def trigger_snip(self) -> None:
         """Freeze the desktop and launch the RegionSnipOverlay for precision QR selection."""
-        if self._snip is None:
+        snip = self._get_snip()
+        if snip is None:
             return
+        self._cancel_memory_trim()
         if self._overlay is not None:
             self._overlay.hide()
         if self._hud is not None:
             self._hud.hide()
 
+        frame: CaptureFrame | None = None
         try:
             frame = self._capturer.capture_full_screen()
         except Exception as exc:
@@ -824,20 +996,33 @@ class ScreenQRApp:
             self._present_scan_error(str(exc))
             return
 
+        def _drop_snip_frame() -> None:
+            nonlocal frame
+            _release_frame_buffer(frame)
+            frame = None
+
         def _on_selected(bbox: BoundingBox) -> None:
+            _drop_snip_frame()
             self.trigger_scan(region=bbox, deep=True)
 
-        self._snip.start_snip(frame, on_selected=_on_selected, on_cancel=None)
+        def _on_cancel() -> None:
+            _drop_snip_frame()
+            self._schedule_memory_trim(delay_ms=_POST_SCAN_TRIM_DELAY_MS)
+
+        snip.start_snip(frame, on_selected=_on_selected, on_cancel=_on_cancel)
 
     def _on_hold_start(self) -> None:
         if self._paused:
             return
+        self._cancel_memory_trim()
+        set_process_priority("high")
         self._hold_active = True
         self._hold_locked = False
         if self._tray is not None:
             self._tray.set_state("scanning")
-        if self._overlay is not None:
-            self._overlay.show_radar_pulse(get_cursor_position(), active=True)
+        overlay = self._get_overlay()
+        if overlay is not None:
+            overlay.show_radar_pulse(get_cursor_position(), active=True)
 
     def _on_hold_tick_worker(self) -> None:
         """Runs on Hold-to-Scan radar thread at `hold_poll_hz`; locks on first QR found."""
@@ -863,32 +1048,39 @@ class ScreenQRApp:
             self._scan_busy.release()
 
     def _finish_hold_lock(self, result: ScanResult, cursor_pos: Point) -> None:
+        set_process_priority("idle")
         if self._overlay is not None:
             self._overlay.show_radar_pulse(cursor_pos, active=False)
         if self._tray is not None:
             self._tray.set_state("paused" if self._paused else "idle")
         self._present_scan_result(result, cursor_pos)
+        self._schedule_memory_trim(delay_ms=_POST_SCAN_TRIM_DELAY_MS)
 
     def _on_hold_end(self) -> None:
         self._hold_active = False
+        set_process_priority("idle")
         if self._overlay is not None:
             self._overlay.show_radar_pulse(get_cursor_position(), active=False)
         if self._tray is not None:
             self._tray.set_state("paused" if self._paused else "idle")
+        self._schedule_memory_trim(delay_ms=_POST_SCAN_TRIM_DELAY_MS)
 
     def _present_scan_result(self, result: ScanResult, cursor_pos: Point) -> None:
         self._last_result = result
+        hud = self._get_hud()
         if not result.detections or not result.payloads:
             if self.config.play_sound:
                 play_scan_chime("empty")
-            if self._hud is not None:
-                self._hud.show_empty_toast(cursor_pos, result.total_ms)
+            if hud is not None:
+                hud.show_empty_toast(cursor_pos, result.total_ms)
             return
 
         primary = result.payloads[0]
 
-        if self.config.show_laser_overlay and self._overlay is not None:
-            self._overlay.flash_detections(result.detections, duration_ms=1100, selected_index=0)
+        if self.config.show_laser_overlay:
+            overlay = self._get_overlay()
+            if overlay is not None:
+                overlay.flash_detections(result.detections, duration_ms=1100, selected_index=0)
 
         if self.config.play_sound:
             play_scan_chime("found")
@@ -912,8 +1104,8 @@ class ScreenQRApp:
             except Exception:
                 logger.warning("Failed to record scan in history", exc_info=True)
 
-        if self._hud is not None:
-            self._hud.show_result(result, cursor_pos, auto_copied=auto_copied)
+        if hud is not None:
+            hud.show_result(result, cursor_pos, auto_copied=auto_copied)
 
         if (
             self.config.auto_open_safe_urls
@@ -940,15 +1132,16 @@ class ScreenQRApp:
     def _on_hud_select_index(self, index: int) -> None:
         if (
             self.config.show_laser_overlay
-            and self._overlay is not None
             and self._last_result is not None
             and self._last_result.detections
         ):
-            self._overlay.flash_detections(
-                self._last_result.detections,
-                duration_ms=900,
-                selected_index=index,
-            )
+            overlay = self._get_overlay()
+            if overlay is not None:
+                overlay.flash_detections(
+                    self._last_result.detections,
+                    duration_ms=900,
+                    selected_index=index,
+                )
 
     def _copy_text_action(self, text: str) -> ActionOutcome:
         return copy_to_clipboard(text)
@@ -983,8 +1176,9 @@ class ScreenQRApp:
         return outcome
 
     def open_settings(self, tab: str = "settings") -> None:
-        if self._settings_win is not None:
-            self._settings_win.show(tab=tab)
+        win = self._get_settings_win()
+        if win is not None:
+            win.show(tab=tab)
 
     def _apply_new_config(self, new_cfg: AppConfig) -> None:
         old_cfg = self.config
@@ -1004,12 +1198,30 @@ class ScreenQRApp:
             if self._running and new_cfg.auto_update_enabled:
                 self._start_update_loop()
 
+        theme_changed = old_cfg.theme != new_cfg.theme
+        lang_changed = old_cfg.language != new_cfg.language
+
         if self._overlay is not None:
             self._overlay.set_language(new_cfg.language)
+            if theme_changed and hasattr(self._overlay, "set_theme"):
+                self._overlay.set_theme(new_cfg.theme)
         if self._snip is not None:
             self._snip.set_language(new_cfg.language)
+            if theme_changed and hasattr(self._snip, "set_theme"):
+                self._snip.set_theme(new_cfg.theme)
         if self._hud is not None:
             self._hud.update_config(new_cfg)
+
+        # Live reload open Test QR window if theme or language changed
+        if (theme_changed or lang_changed) and self._test_qr_win is not None:
+            try:
+                if self._test_qr_win.winfo_exists():
+                    self._test_qr_win.destroy()
+                    self._test_qr_win = None
+                    self.show_test_qr_window(standalone=False)
+            except Exception:
+                self._test_qr_win = None
+
         if self._hotkeys is not None:
             try:
                 self._hotkeys.update_hotkeys(
@@ -1061,6 +1273,7 @@ class ScreenQRApp:
             return
         self._running = False
         self._hold_active = False
+        self._cancel_memory_trim()
 
         self._stop_update_loop()
         self._updater = None
@@ -1129,9 +1342,9 @@ class ScreenQRApp:
             self._root = None
             try:
                 root.quit()
-            except tk.TclError:
+            except Exception:
                 pass
             try:
                 root.destroy()
-            except tk.TclError:
+            except Exception:
                 pass

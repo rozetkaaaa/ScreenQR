@@ -4,7 +4,7 @@
     android:id="@+id/rootScroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/sqr_surface"
+    android:background="@color/sqr_canvas"
     android:fillViewport="true">
 
     <LinearLayout
@@ -22,12 +22,19 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <ImageView
+            <FrameLayout
                 android:layout_width="44dp"
                 android:layout_height="44dp"
-                android:contentDescription="@string/app_name"
-                android:src="@drawable/ic_qs_scan_qr"
-                app:tint="@color/sqr_emerald" />
+                android:background="@drawable/bg_icon_tile">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/app_name"
+                    android:src="@drawable/ic_qs_scan_qr"
+                    app:tint="@color/sqr_text_primary" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -45,138 +52,164 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
                         android:text="@string/app_name"
                         android:textColor="@color/sqr_text_primary"
-                        android:textSize="24sp"
-                        android:textStyle="bold" />
+                        android:textSize="22sp" />
 
                     <TextView
                         android:id="@+id/tvAppVersion"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:background="@drawable/bg_pill_cyan"
-                        android:paddingHorizontal="8dp"
+                        android:layout_marginStart="10dp"
+                        android:background="@drawable/bg_pill_neutral"
+                        android:fontFamily="monospace"
+                        android:paddingHorizontal="9dp"
                         android:paddingVertical="2dp"
-                        android:textColor="@color/sqr_cyan"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:textColor="@color/sqr_text_secondary"
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
                     android:text="@string/app_tagline"
                     android:textColor="@color/sqr_text_secondary"
                     android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Overall Readiness Pill -->
+        <!-- Always-On Background Persistence Status Card -->
         <LinearLayout
             android:id="@+id/statusBanner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="20dp"
             android:background="@drawable/bg_badge_safe"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="10dp">
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="14dp">
 
-            <TextView
-                android:id="@+id/tvOverallStatus"
+            <View
+                android:id="@+id/vStatusDot"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_dot_caution" />
+
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="@string/status_setup_needed"
-                android:textColor="@color/sqr_text_primary"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:orientation="vertical">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/reboot_safe_note"
-                android:textColor="@color/sqr_text_secondary"
-                android:textSize="11sp" />
+                <TextView
+                    android:id="@+id/tvOverallStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/status_setup_needed"
+                    android:textColor="@color/sqr_text_primary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/tvPersistenceNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/reboot_safe_note"
+                    android:textColor="@color/sqr_text_secondary"
+                    android:textSize="12sp" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Auto-Update Available Banner (shown when a newer verified release is detected) -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/updateBannerCard"
+            style="@style/Widget.ScreenQR.Card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="16dp"
             android:visibility="gone"
-            app:cardBackgroundColor="@color/sqr_surface_elevated"
-            app:cardCornerRadius="16dp"
-            app:strokeColor="@color/sqr_emerald"
-            app:strokeWidth="1.2dp">
+            app:strokeColor="@color/sqr_border_strong">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="14dp">
+                android:padding="16dp">
 
-                <TextView
-                    android:id="@+id/tvUpdateBannerTitle"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:textColor="@color/sqr_text_primary"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:layout_width="6dp"
+                        android:layout_height="6dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_dot_success" />
+
+                    <TextView
+                        android:id="@+id/tvUpdateBannerTitle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
+                        android:textColor="@color/sqr_text_primary"
+                        android:textSize="15sp" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/tvUpdateBannerNotes"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="6dp"
                     android:ellipsize="end"
                     android:maxLines="2"
                     android:textColor="@color/sqr_text_secondary"
-                    android:textSize="12.5sp" />
+                    android:textSize="13sp" />
 
                 <com.google.android.material.progressindicator.LinearProgressIndicator
                     android:id="@+id/progressUpdateDownload"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="12dp"
                     android:visibility="gone"
-                    app:indicatorColor="@color/sqr_emerald"
-                    app:trackColor="@color/sqr_surface_stroke"
+                    app:indicatorColor="@color/sqr_cta_bg"
+                    app:trackColor="@color/sqr_border_subtle"
                     app:trackCornerRadius="4dp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="14dp"
                     android:gravity="end"
                     android:orientation="horizontal">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnDismissUpdate"
-                        style="@style/Widget.Material3.Button.TextButton"
+                        style="@style/Widget.ScreenQR.Button.Ghost"
                         android:layout_width="wrap_content"
                         android:layout_height="40dp"
-                        android:layout_marginEnd="6dp"
-                        android:text="@string/btn_update_later"
-                        android:textAllCaps="false"
-                        android:textColor="@color/sqr_text_secondary" />
+                        android:layout_marginEnd="8dp"
+                        android:text="@string/btn_update_later" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnInstallUpdate"
+                        style="@style/Widget.ScreenQR.Button.Primary"
                         android:layout_width="wrap_content"
                         android:layout_height="40dp"
-                        android:text="@string/btn_update_now"
-                        android:textAllCaps="false"
-                        app:cornerRadius="10dp" />
+                        android:paddingHorizontal="18dp"
+                        android:text="@string/btn_update_now" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Action Buttons Row -->
+        <!-- Primary Action Buttons Row -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -185,37 +218,29 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnScanNow"
+                style="@style/Widget.ScreenQR.Button.Primary"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
-                android:layout_marginEnd="8dp"
+                android:layout_marginEnd="6dp"
                 android:layout_weight="1"
-                android:text="@string/btn_scan_now"
-                android:textAllCaps="false"
-                app:cornerRadius="14dp" />
+                android:text="@string/btn_scan_now" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnTestQr"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="@style/Widget.ScreenQR.Button.Secondary"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:text="@string/btn_test_qr"
-                android:textAllCaps="false"
-                android:textColor="@color/sqr_cyan"
-                app:cornerRadius="14dp"
-                app:strokeColor="@color/sqr_cyan" />
+                android:text="@string/btn_test_qr" />
         </LinearLayout>
 
         <!-- Step 1: Quick Settings Tile -->
         <com.google.android.material.card.MaterialCardView
+            style="@style/Widget.ScreenQR.Card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            app:cardBackgroundColor="@color/sqr_surface_elevated"
-            app:cardCornerRadius="18dp"
-            app:strokeColor="@color/sqr_surface_stroke"
-            app:strokeWidth="1dp">
+            android:layout_marginTop="20dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -226,40 +251,36 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
                     android:text="@string/step_tile_title"
                     android:textColor="@color/sqr_text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:textSize="15sp" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="2dp"
                     android:text="@string/step_tile_desc"
                     android:textColor="@color/sqr_text_secondary"
                     android:textSize="13sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnAddQuickTile"
-                    style="@style/Widget.Material3.Button.TonalButton"
+                    style="@style/Widget.ScreenQR.Button.Secondary"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:layout_marginTop="12dp"
-                    android:text="@string/btn_add_quick_tile"
-                    android:textAllCaps="false"
-                    app:cornerRadius="12dp" />
+                    android:layout_marginTop="14dp"
+                    android:text="@string/btn_add_quick_tile" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
         <!-- Step 2: Instant Accessibility Capture -->
         <com.google.android.material.card.MaterialCardView
+            style="@style/Widget.ScreenQR.Card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            app:cardBackgroundColor="@color/sqr_surface_elevated"
-            app:cardCornerRadius="18dp"
-            app:strokeColor="@color/sqr_surface_stroke"
-            app:strokeWidth="1dp">
+            android:layout_marginTop="16dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -276,23 +297,39 @@
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
                         android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
                         android:text="@string/step_accessibility_title"
                         android:textColor="@color/sqr_text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
+                        android:textSize="15sp" />
 
-                    <TextView
-                        android:id="@+id/tvAccessibilityBadge"
+                    <LinearLayout
+                        android:id="@+id/accessibilityStatusPill"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_badge_caution"
+                        android:background="@drawable/bg_pill_neutral"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
                         android:paddingHorizontal="10dp"
-                        android:paddingVertical="3dp"
-                        android:text="@string/badge_disabled"
-                        android:textColor="@color/sqr_caution"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:paddingVertical="4dp">
+
+                        <View
+                            android:id="@+id/vAccessibilityDot"
+                            android:layout_width="6dp"
+                            android:layout_height="6dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="@drawable/bg_dot_caution" />
+
+                        <TextView
+                            android:id="@+id/tvAccessibilityBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/badge_disabled"
+                            android:textColor="@color/sqr_text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <TextView
@@ -300,30 +337,27 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="2dp"
                     android:text="@string/step_accessibility_desc"
                     android:textColor="@color/sqr_text_secondary"
                     android:textSize="13sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnEnableAccessibility"
+                    style="@style/Widget.ScreenQR.Button.Primary"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:layout_marginTop="12dp"
-                    android:text="@string/btn_enable_accessibility"
-                    android:textAllCaps="false"
-                    app:cornerRadius="12dp" />
+                    android:layout_marginTop="14dp"
+                    android:text="@string/btn_enable_accessibility" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
         <!-- Triggers & Behavior -->
         <com.google.android.material.card.MaterialCardView
+            style="@style/Widget.ScreenQR.Card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            app:cardBackgroundColor="@color/sqr_surface_elevated"
-            app:cardCornerRadius="18dp"
-            app:strokeColor="@color/sqr_surface_stroke"
-            app:strokeWidth="1dp">
+            android:layout_marginTop="16dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -334,16 +368,17 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
                     android:text="@string/section_triggers_title"
                     android:textColor="@color/sqr_text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:textSize="15sp" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchVolumeChord"
+                    style="@style/Widget.ScreenQR.Switch"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="12dp"
                     android:text="@string/toggle_volume_chord_title"
                     android:textColor="@color/sqr_text_primary"
                     android:textSize="14sp" />
@@ -355,11 +390,18 @@
                     android:textColor="@color/sqr_text_secondary"
                     android:textSize="12sp" />
 
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@color/sqr_border_subtle" />
+
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchAutoCopy"
+                    style="@style/Widget.ScreenQR.Switch"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="10dp"
                     android:text="@string/toggle_auto_copy_title"
                     android:textColor="@color/sqr_text_primary"
                     android:textSize="14sp" />
@@ -371,11 +413,18 @@
                     android:textColor="@color/sqr_text_secondary"
                     android:textSize="12sp" />
 
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@color/sqr_border_subtle" />
+
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchHaptics"
+                    style="@style/Widget.ScreenQR.Switch"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="10dp"
                     android:text="@string/toggle_haptics_title"
                     android:textColor="@color/sqr_text_primary"
                     android:textSize="14sp" />
@@ -387,11 +436,18 @@
                     android:textColor="@color/sqr_text_secondary"
                     android:textSize="12sp" />
 
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@color/sqr_border_subtle" />
+
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchSaveHistory"
+                    style="@style/Widget.ScreenQR.Switch"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="10dp"
                     android:text="@string/toggle_save_history_title"
                     android:textColor="@color/sqr_text_primary"
                     android:textSize="14sp" />
@@ -407,13 +463,10 @@
 
         <!-- OTA App Updates Card -->
         <com.google.android.material.card.MaterialCardView
+            style="@style/Widget.ScreenQR.Card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            app:cardBackgroundColor="@color/sqr_surface_elevated"
-            app:cardCornerRadius="18dp"
-            app:strokeColor="@color/sqr_surface_stroke"
-            app:strokeWidth="1dp">
+            android:layout_marginTop="16dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -431,18 +484,18 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
                         android:text="@string/section_updates_title"
                         android:textColor="@color/sqr_text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
+                        android:textSize="15sp" />
 
                     <TextView
                         android:id="@+id/tvUpdateCardVersion"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textColor="@color/sqr_cyan"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
+                        android:fontFamily="monospace"
+                        android:textColor="@color/sqr_text_muted"
+                        android:textSize="12sp" />
                 </LinearLayout>
 
                 <TextView
@@ -450,19 +503,18 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="2dp"
                     android:text="@string/update_status_idle"
                     android:textColor="@color/sqr_text_secondary"
                     android:textSize="13sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnCheckUpdates"
-                    style="@style/Widget.Material3.Button.TonalButton"
+                    style="@style/Widget.ScreenQR.Button.Secondary"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:layout_marginTop="12dp"
-                    android:text="@string/btn_check_updates"
-                    android:textAllCaps="false"
-                    app:cornerRadius="12dp" />
+                    android:layout_marginTop="14dp"
+                    android:text="@string/btn_check_updates" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -478,26 +530,24 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:fontFamily="sans-serif-medium"
                 android:text="@string/section_history_title"
                 android:textColor="@color/sqr_text_primary"
-                android:textSize="17sp"
-                android:textStyle="bold" />
+                android:textSize="16sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnClearHistory"
-                style="@style/Widget.Material3.Button.TextButton"
+                style="@style/Widget.ScreenQR.Button.Ghost"
                 android:layout_width="wrap_content"
                 android:layout_height="36dp"
-                android:text="@string/btn_clear_history"
-                android:textAllCaps="false"
-                android:textColor="@color/sqr_text_secondary" />
+                android:text="@string/btn_clear_history" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/tvHistoryEmpty"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_raw_box"
             android:padding="16dp"
             android:text="@string/history_empty"
@@ -508,7 +558,7 @@
             android:id="@+id/rvHistory"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:nestedScrollingEnabled="false" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

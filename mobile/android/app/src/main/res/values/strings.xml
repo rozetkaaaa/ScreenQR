@@ -15,8 +15,9 @@
 
     <!-- Main Dashboard & Onboarding -->
     <string name="status_ready">Instant Capture Active</string>
-    <string name="status_setup_needed">Quick Setup Recommended</string>
-    <string name="reboot_safe_note">Auto-resumes after every reboot</string>
+    <string name="status_setup_needed">Quick Setup Needed</string>
+    <string name="reboot_safe_note">Runs in background after reboot</string>
+    <string name="reboot_paused_note">Enable Instant Capture to persist in background after reboot</string>
 
     <string name="step_tile_title">1. Quick Settings Tile</string>
     <string name="step_tile_desc">Add "Scan Screen QR" to your notification shade for 1-tap scanning over any app.</string>
@@ -30,9 +31,9 @@
     <string name="step_accessibility_legacy_desc">Your Android version (7–10) uses secure system screen capture directly from the Quick Settings Tile, or share any screenshot to ScreenQR.</string>
     <string name="btn_enable_accessibility">Open Accessibility Settings</string>
     <string name="btn_manage_accessibility">Manage Service</string>
-    <string name="badge_enabled">ACTIVE</string>
-    <string name="badge_disabled">NOT ENABLED</string>
-    <string name="badge_fallback">ANDROID 7–10 MODE</string>
+    <string name="badge_enabled">Active</string>
+    <string name="badge_disabled">Off</string>
+    <string name="badge_fallback">Android 7–10</string>
 
     <!-- Settings & Triggers -->
     <string name="section_triggers_title">Triggers &amp; Behavior</string>
@@ -65,7 +66,7 @@
     <string name="result_multi_count">%1$d QR codes found</string>
     <string name="result_latency_ms">%1$d ms</string>
     <string name="result_copied_badge">Copied</string>
-    <string name="chip_qr_index">#%1$d · %2$s</string>
+    <string name="chip_qr_index">%1$d · %2$s</string>
 
     <string name="btn_copy">Copy</string>
     <string name="btn_share">Share</string>

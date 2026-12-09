@@ -9,9 +9,11 @@
     zero-console `pythonw.exe -m screenqr --tray` launcher.
 
     Registers reboot-persistent autostart via:
-      1. HKCU\Software\Microsoft\CurrentVersion\Run ("ScreenQR")
-      2. Per-user Scheduled Task ("ScreenQR-Watchdog") with automatic crash restart
-    Creates Start Menu and Desktop shortcuts. Supports -DryRun and -NoStart for safe testing.
+      1. HKCU\Software\Microsoft\CurrentVersion\Run ("ScreenQR" running `--tray`)
+      2. Per-user Scheduled Task ("ScreenQR-Watchdog") with 5s logon delay,
+         5-minute repeating `--ensure-running` health check, BelowNormal priority,
+         and automatic crash restart (<RestartOnFailure>)
+    Creates Start Menu and Desktop shortcuts. Supports -DryRun, -NoStart, and -NoWatchdog for safe testing.
 
 .PARAMETER DryRun
     Preview all actions without modifying files, Registry, Scheduled Tasks, or processes.
@@ -213,10 +215,14 @@ function Register-WatchdogTask {
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Author>ScreenQR</Author>
-    <Description>Starts ScreenQR silently on logon and restarts automatically after unexpected exits.</Description>
+    <Description>Starts ScreenQR silently on logon, verifies it stays alive every 5 minutes (--ensure-running), and restarts automatically after unexpected exits.</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>
+      <Repetition>
+        <Interval>PT5M</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
       <Enabled>true</Enabled>
       <UserId>$escapedUser</UserId>
       <Delay>PT5S</Delay>
@@ -263,7 +269,7 @@ function Register-WatchdogTask {
 "@
 
     if ($DryRun) {
-        Write-Step "Would register Scheduled Task '$TaskName' (LogonTrigger + RestartOnFailure 1m x 999)."
+        Write-Step "Would register Scheduled Task '$TaskName' (LogonTrigger PT5S + PT5M repeating --ensure-running + RestartOnFailure 1m x 999)."
         Write-Info "Command: $CommandPath $Arguments"
         return
     }
@@ -275,7 +281,14 @@ function Register-WatchdogTask {
         if ($LASTEXITCODE -ne 0) {
             Write-Warning "Scheduled Task registration returned code ${LASTEXITCODE}: $out (HKCU Run autostart remains active)."
         } else {
-            Write-Step "Registered crash-restart watchdog task '$TaskName'."
+            Write-Step "Registered self-healing watchdog task '$TaskName' (PT5M --ensure-running)."
+            # Clean up legacy task names from earlier versions if present
+            foreach ($legacyTask in @("ScreenQR", "ScreenQR_Autostart")) {
+                & schtasks.exe /Query /TN $legacyTask 2>$null | Out-Null
+                if ($LASTEXITCODE -eq 0) {
+                    & schtasks.exe /Delete /TN $legacyTask /F 2>$null | Out-Null
+                }
+            }
         }
     } finally {
         if (Test-Path $tempXml) {
@@ -286,7 +299,7 @@ function Register-WatchdogTask {
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor DarkCyan
-Write-Host "  ScreenQR v1.0.0 - Windows Smart Installer (Zero-UAC)" -ForegroundColor Cyan
+Write-Host "  ScreenQR v1.2.0 - Windows Smart Installer (Zero-UAC)" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor DarkCyan
 Write-Info "Source root : $SourceRoot"
 Write-Info "Install dir : $InstallDir"
@@ -300,6 +313,7 @@ $IconSource = Join-Path $ScriptDir "screenqr.ico"
 $InstalledIcon = Join-Path $InstallDir "screenqr.ico"
 $LaunchTarget = ""
 $LaunchTrayArgs = ""
+$LaunchWatchdogArgs = ""
 $LaunchScanArgs = ""
 $IconLocation = ""
 $InstallMode = ""
@@ -319,6 +333,7 @@ if ($StandaloneSource) {
     }
     $LaunchTarget = $InstalledExe
     $LaunchTrayArgs = "--tray"
+    $LaunchWatchdogArgs = "--ensure-running"
     $LaunchScanArgs = "--scan-now"
     $IconLocation = "$InstalledExe,0"
 } else {
@@ -382,6 +397,7 @@ if ($StandaloneSource) {
         $LaunchTarget = $VenvPython
     }
     $LaunchTrayArgs = "-m screenqr --tray"
+    $LaunchWatchdogArgs = "-m screenqr --ensure-running"
     $LaunchScanArgs = "-m screenqr --scan-now"
 
     if (Test-Path $IconSource) {
@@ -420,9 +436,9 @@ if ($DryRun) {
     Set-ItemProperty -Path $RunRegPath -Name $RunRegName -Value $RunCommandValue
 }
 
-# 2. Register Scheduled Task crash-restart watchdog
+# 2. Register Scheduled Task self-healing watchdog (--ensure-running every 5 min)
 if (-not $NoWatchdog) {
-    Register-WatchdogTask -TaskName $WatchdogTaskName -CommandPath $LaunchTarget -Arguments $LaunchTrayArgs -WorkingDir $InstallDir
+    Register-WatchdogTask -TaskName $WatchdogTaskName -CommandPath $LaunchTarget -Arguments $LaunchWatchdogArgs -WorkingDir $InstallDir
 } else {
     Write-Info "Skipping Scheduled Task watchdog (-NoWatchdog specified)."
 }
@@ -491,6 +507,6 @@ Write-Host "  Hotkeys:" -ForegroundColor White
 Write-Host "    Ctrl+Shift+Q  -> Instant full-screen QR scan" -ForegroundColor Gray
 Write-Host "    Ctrl+Alt+Q    -> Hold-to-Scan live radar" -ForegroundColor Gray
 Write-Host "    Ctrl+Shift+A  -> Region snip QR scan" -ForegroundColor Gray
-Write-Host "  Autostart: Enabled (survives reboots & unexpected exits)" -ForegroundColor Gray
+Write-Host "  Autostart: Enabled (HKCU Run + 5-min self-healing watchdog)" -ForegroundColor Gray
 Write-Host "============================================================" -ForegroundColor DarkGreen
 Write-Host ""

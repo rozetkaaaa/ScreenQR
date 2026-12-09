@@ -6,6 +6,7 @@ import argparse
 from dataclasses import asdict
 import json
 import logging
+import os
 import sys
 import time
 from typing import Any, Sequence
@@ -39,6 +40,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--tray",
         action="store_true",
         help="Run ScreenQR in the system tray with global hotkeys (default).",
+    )
+    parser.add_argument(
+        "--ensure-running",
+        action="store_true",
+        help="Ensure the tray daemon is running; exit 0 silently without scanning if already active.",
+    )
+    parser.add_argument(
+        "--theme",
+        choices=("dark", "light"),
+        default=None,
+        help="Override UI theme (dark or light) for this session.",
     )
     parser.add_argument(
         "--scan-now",
@@ -176,6 +188,18 @@ def _run_serve_mobile(port: int, pwa_dir: str | None) -> int:
     return 0
 
 
+def _is_daemon_already_running() -> bool:
+    """Fast, stdlib-only check whether another ScreenQR instance holds the lock."""
+    from screenqr.core.instance import SingleInstanceGuard
+
+    app_id = os.environ.get("SCREENQR_INSTANCE_ID", "").strip() or "ScreenQR"
+    probe = SingleInstanceGuard(app_id=app_id)
+    if probe.acquire():
+        probe.release()
+        return False
+    return True
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point returning an integer process exit code."""
     _configure_stdio_utf8()
@@ -202,6 +226,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.scan_now,
             args.snip,
             args.tray,
+            args.ensure_running,
         ]
     )
 
@@ -266,11 +291,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         port = args.port if args.port is not None else cfg.companion_port
         return _run_serve_mobile(port=port, pwa_dir=args.pwa_dir)
 
+    # Zero-overhead watchdog fast-path: exit 0 silently before loading numpy/zxing/Tk
+    if args.ensure_running and not any(
+        [
+            args.headless_scan is not None,
+            args.benchmark,
+            args.self_test,
+            args.check_update,
+            args.apply_update,
+            args.test_qr,
+            args.scan_now,
+            args.snip,
+        ]
+    ):
+        if _is_daemon_already_running():
+            return 0
+
     from screenqr.app import ScreenQRApp
 
     app = ScreenQRApp(pwa_dir=args.pwa_dir)
     if args.manifest_url:
         app.config.update_manifest_url = args.manifest_url
+    if args.theme:
+        app.config.theme = args.theme
 
     if args.check_update:
         info = app.check_for_update()
@@ -380,6 +423,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"(min {report['synthetic_1080p_qr_decode_ms_min']} ms, ok={report['synthetic_qr_decoded']})"
             )
         return 0 if report["ok"] else 1
+
+    if args.ensure_running:
+        return app.run_tray(ensure_running=True)
 
     if args.scan_now:
         if args.json:

@@ -18,7 +18,7 @@
     <key>ThrottleInterval</key>
     <integer>5</integer>
     <key>ProcessType</key>
-    <string>Interactive</string>
+    <string>Background</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PYTHONUNBUFFERED</key>

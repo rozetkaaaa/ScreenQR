@@ -13,16 +13,18 @@ from screenqr.contracts import UpdateInfo
 
 logger = logging.getLogger(__name__)
 
-# Pure dark-glass palette matching desktop UI contract
-_BG_DARK = (11, 15, 23, 255)          # #0B0F17
-_BORDER_SLATE = (30, 41, 59, 255)     # #1E293B
-_EMERALD = (16, 185, 129, 255)        # #10B981
-_EMERALD_GLOW = (52, 211, 153, 255)   # #34D399
-_CYAN = (34, 211, 238, 255)           # #22D3EE
-_AMBER = (245, 158, 11, 255)          # #F59E0B
-_DANGER = (239, 68, 68, 255)          # #EF4444
-_SLATE_MUTED = (100, 116, 139, 255)   # #64748B
-_WHITE_SOFT = (248, 250, 252, 255)    # #F8FAFC
+# Quiet Glass obsidian monochrome palette (design/tokens.json v1.2.0)
+_BG_OBSIDIAN = (19, 21, 26, 255)        # #13151A rounded obsidian tile
+_RIM_SUBTLE = (45, 51, 64, 255)         # #2D3340 subtle rim
+_RIM_ERROR = (84, 33, 39, 255)          # #542127 error rim
+_QR_WHITE = (243, 244, 246, 255)        # #F3F4F6 crisp pure white finders
+_QR_MUTED = (156, 163, 175, 255)        # #9CA3AF muted modules / paused finders
+_QR_DIM = (107, 114, 128, 255)          # #6B7280 subtle paused modules
+_DOT_EMERALD = (52, 211, 153, 255)      # #34D399 single active dot
+_DOT_AMBER = (251, 191, 36, 255)        # #FBBF24 paused dot
+_DOT_CRIMSON = (248, 113, 113, 255)     # #F87171 error dot
+_SCAN_CYAN = (34, 211, 238, 235)        # #22D3EE active scan bar
+_SCAN_CYAN_GLOW = (34, 211, 238, 72)    # soft cyan beam halo
 
 
 def _tr(key: str, lang: str, fallback_ru: str, fallback_en: str, **kwargs: Any) -> str:
@@ -43,7 +45,7 @@ def _tr(key: str, lang: str, fallback_ru: str, fallback_en: str, **kwargs: Any) 
 
 
 def create_tray_icon_image(size: int = 64, state: str = "idle") -> Image.Image:
-    """Generate a crisp vector-drawn emerald/slate QR tray icon using PIL.
+    """Generate a Quiet Glass monochrome obsidian QR tray icon using PIL.
 
     Args:
         size: Output square icon dimensions in pixels (default 64).
@@ -59,38 +61,41 @@ def create_tray_icon_image(size: int = 64, state: str = "idle") -> Image.Image:
     draw = ImageDraw.Draw(img)
 
     state_norm = (state or "idle").strip().lower()
-    if state_norm in ("scanning", "active", "radar"):
-        primary = _EMERALD_GLOW
-        accent = _CYAN
-        border = _EMERALD
-    elif state_norm == "paused":
-        primary = _SLATE_MUTED
-        accent = _AMBER
-        border = _BORDER_SLATE
-    elif state_norm == "error":
-        primary = _DANGER
-        accent = _AMBER
-        border = _DANGER
+    is_scanning = state_norm in ("scanning", "active", "radar")
+    is_paused = state_norm == "paused"
+    is_error = state_norm == "error"
+
+    if is_paused:
+        finder_color = _QR_MUTED
+        module_color = _QR_DIM
+        rim_color = _RIM_SUBTLE
+        dot_color = _DOT_AMBER
+    elif is_error:
+        finder_color = _QR_WHITE
+        module_color = _QR_MUTED
+        rim_color = _RIM_ERROR
+        dot_color = _DOT_CRIMSON
     else:
-        primary = _EMERALD
-        accent = _CYAN
-        border = _BORDER_SLATE
+        finder_color = _QR_WHITE
+        module_color = _QR_MUTED
+        rim_color = _RIM_SUBTLE
+        dot_color = _DOT_EMERALD
 
-    pad = max(2, int(canvas_size * 0.04))
-    radius = max(4, int(canvas_size * 0.22))
-    stroke = max(2, int(canvas_size * 0.032))
+    pad = max(2, int(round(canvas_size * 0.045)))
+    radius = max(4, int(round(canvas_size * 0.24)))
+    stroke = max(2, int(round(canvas_size * 0.032)))
 
-    # Rounded dark-glass tile background
+    # Rounded Quiet Glass obsidian tile with subtle rim
     draw.rounded_rectangle(
         [pad, pad, canvas_size - pad, canvas_size - pad],
         radius=radius,
-        fill=_BG_DARK,
-        outline=border,
+        fill=_BG_OBSIDIAN,
+        outline=rim_color,
         width=stroke,
     )
 
-    # Inner QR grid coordinate system (9x9 virtual modules inside safe margin)
-    margin = int(canvas_size * 0.17)
+    # Inner QR grid coordinate system (9x9 virtual modules inside generous quiet margin)
+    margin = int(round(canvas_size * 0.195))
     inner = canvas_size - 2 * margin
     unit = inner / 9.0
 
@@ -102,62 +107,64 @@ def create_tray_icon_image(size: int = 64, state: str = "idle") -> Image.Image:
         return [x0, y0, x1, y1]
 
     def _draw_finder(col: float, row: float, color: tuple[int, int, int, int]) -> None:
-        r_outer = max(2, int(unit * 0.45))
-        r_inner = max(1, int(unit * 0.25))
-        draw.rounded_rectangle(_rect(col, row, 3.2, 3.2), radius=r_outer, fill=color)
-        draw.rounded_rectangle(_rect(col + 0.65, row + 0.65, 1.9, 1.9), radius=r_inner, fill=_BG_DARK)
-        draw.rounded_rectangle(_rect(col + 1.15, row + 1.15, 0.9, 0.9), radius=max(1, r_inner // 2), fill=color)
+        r_outer = max(2, int(round(unit * 0.44)))
+        r_inner = max(1, int(round(unit * 0.24)))
+        draw.rounded_rectangle(_rect(col, row, 3.35, 3.35), radius=r_outer, fill=color)
+        draw.rounded_rectangle(_rect(col + 0.68, row + 0.68, 1.99, 1.99), radius=r_inner, fill=_BG_OBSIDIAN)
+        draw.rounded_rectangle(
+            _rect(col + 1.22, row + 1.22, 0.91, 0.91),
+            radius=max(1, r_inner // 2),
+            fill=color,
+        )
 
-    # Three iconic QR finder squares
-    _draw_finder(0.0, 0.0, primary)
-    _draw_finder(5.8, 0.0, primary)
-    _draw_finder(0.0, 5.8, primary)
+    # Three crisp monochrome QR finder squares
+    _draw_finder(0.0, 0.0, finder_color)
+    _draw_finder(5.65, 0.0, finder_color)
+    _draw_finder(0.0, 5.65, finder_color)
 
-    # Crisp data modules in bottom-right quadrant + center bridge
-    module_r = max(1, int(unit * 0.25))
+    # Minimal architectural monochrome data modules (zero visual noise, zero overlap)
+    module_r = max(1, int(round(unit * 0.24)))
     data_cells = [
-        (4.1, 4.1, 1.0, 1.0, accent),
-        (5.8, 5.8, 1.1, 1.1, primary),
-        (7.7, 5.8, 1.2, 1.1, accent),
-        (5.8, 7.7, 1.1, 1.2, accent),
-        (7.6, 7.6, 1.3, 1.3, primary),
-        (4.1, 1.2, 0.9, 0.9, accent),
-        (1.2, 4.1, 0.9, 0.9, accent),
+        (4.08, 4.08, 0.86, 0.86, module_color),
+        (5.65, 5.65, 1.12, 1.12, finder_color),
     ]
     for col, row, w_u, h_u, color in data_cells:
         draw.rounded_rectangle(_rect(col, row, w_u, h_u), radius=module_r, fill=color)
 
-    # State-specific visual cue
-    if state_norm in ("scanning", "active", "radar"):
+    # Single tiny semantic status dot in bottom-right corner cell
+    dot_cx = margin + 7.98 * unit
+    dot_cy = margin + 7.98 * unit
+    dot_r = max(3.0, unit * 1.02)
+    draw.ellipse(
+        [
+            int(round(dot_cx - dot_r)),
+            int(round(dot_cy - dot_r)),
+            int(round(dot_cx + dot_r)),
+            int(round(dot_cy + dot_r)),
+        ],
+        fill=dot_color,
+    )
+
+    # Active scanning state: crisp horizontal cyan laser bar across center
+    if is_scanning:
         mid_y = canvas_size // 2
-        beam_h = max(3, int(canvas_size * 0.055))
-        draw.rounded_rectangle(
-            [pad + stroke * 2, mid_y - beam_h, canvas_size - pad - stroke * 2, mid_y + beam_h],
-            radius=beam_h,
-            fill=(34, 211, 238, 220),
+        glow_h = max(4, int(round(canvas_size * 0.050)))
+        beam_h = max(2, int(round(canvas_size * 0.024)))
+        x0 = pad + stroke * 2
+        x1 = canvas_size - pad - stroke * 2
+        overlay = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
+        ov_draw = ImageDraw.Draw(overlay)
+        ov_draw.rounded_rectangle(
+            [x0, mid_y - glow_h, x1, mid_y + glow_h],
+            radius=glow_h,
+            fill=_SCAN_CYAN_GLOW,
         )
-    elif state_norm in ("paused", "error"):
-        badge_d = int(canvas_size * 0.34)
-        bx0 = canvas_size - pad - badge_d
-        by0 = canvas_size - pad - badge_d
-        bx1 = canvas_size - pad
-        by1 = canvas_size - pad
-        badge_color = _AMBER if state_norm == "paused" else _DANGER
-        draw.ellipse([bx0, by0, bx1, by1], fill=badge_color, outline=_BG_DARK, width=max(2, stroke))
-        if state_norm == "paused":
-            bar_w = max(2, int(badge_d * 0.16))
-            bar_h = int(badge_d * 0.44)
-            cx = (bx0 + bx1) // 2
-            cy = (by0 + by1) // 2
-            gap = max(2, int(badge_d * 0.12))
-            draw.rectangle([cx - gap - bar_w, cy - bar_h // 2, cx - gap, cy + bar_h // 2], fill=_BG_DARK)
-            draw.rectangle([cx + gap, cy - bar_h // 2, cx + gap + bar_w, cy + bar_h // 2], fill=_BG_DARK)
-        else:
-            cx = (bx0 + bx1) // 2
-            cy = (by0 + by1) // 2
-            ex_w = max(2, int(badge_d * 0.14))
-            draw.rectangle([cx - ex_w // 2, by0 + int(badge_d * 0.22), cx + ex_w // 2, cy + int(badge_d * 0.08)], fill=_WHITE_SOFT)
-            draw.ellipse([cx - ex_w, cy + int(badge_d * 0.16), cx + ex_w, cy + int(badge_d * 0.32)], fill=_WHITE_SOFT)
+        ov_draw.rounded_rectangle(
+            [x0, mid_y - beam_h, x1, mid_y + beam_h],
+            radius=beam_h,
+            fill=_SCAN_CYAN,
+        )
+        img = Image.alpha_composite(img, overlay)
 
     return img.resize((out_size, out_size), Image.Resampling.LANCZOS)
 

@@ -69,7 +69,8 @@ jobs:
         run: |
           python -m screenqr --version
           python -m screenqr --self-test
-          python -m py_compile scripts/generate_version_manifest.py
+          python -m py_compile scripts/generate_version_manifest.py installers/windows/build_exe.py
+          python -c "import json; d = json.load(open('design/tokens.json', encoding='utf-8')); assert d['meta']['version']"
 
   build-windows:
     name: Build Windows Standalone EXE
@@ -314,7 +315,7 @@ jobs:
           raw_notes = os.environ.get("INPUT_RELEASE_NOTES", "").strip()
           if not raw_notes:
               commit_first_line = os.environ.get("COMMIT_MSG", "").splitlines()[0].strip() if os.environ.get("COMMIT_MSG", "").strip() else ""
-              raw_notes = commit_first_line or "Cross-device OTA auto-update release for ScreenQR."
+              raw_notes = commit_first_line or f"ScreenQR v{version} Quiet Glass cross-OS release with low-RAM runtime, always-on persistence, and OTA auto-updates."
           release_notes = " ".join(raw_notes.split())
 
           out_path = Path(os.environ["GITHUB_OUTPUT"])
@@ -394,11 +395,12 @@ jobs:
           make_latest: true
           generate_release_notes: true
           body: |
-            ## ScreenQR ${{ steps.meta.outputs.tag }} — Cross-OS Release & OTA Update
+            ## ScreenQR ${{ steps.meta.outputs.tag }} — Quiet Glass Cross-OS Release & OTA Update
 
             - **Live Offline PWA (any phone / browser):** https://rozetkaaaa.github.io/ScreenQR/
             - **iOS Back-Tap Shortcut & Setup Guide:** https://rozetkaaaa.github.io/ScreenQR/ios/INSTALL_IOS.html
             - **Canonical OTA Manifest (`version.json`):** https://rozetkaaaa.github.io/ScreenQR/version.json
+            - **Design System Spec:** `DESIGN_SYSTEM.md` & `design/tokens.json`
             - **Integrity Verification:** Every release asset is verified against `SHA256SUMS.txt` and `version.json`.
           files: release-artifacts/*
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -472,6 +474,7 @@ jobs:
           fi
 
           test -s pages-site/index.html
+          test -s pages-site/styles.css
           test -s pages-site/sw.js
           test -s pages-site/manifest.json
           test -s pages-site/version.json

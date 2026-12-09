@@ -1,8 +1,9 @@
-"""Frozen-screen RegionSnipOverlay for precision QR region selection.
+"""Quiet Glass frozen-screen RegionSnipOverlay for precision QR region selection.
 
-Freezes the captured virtual-desktop CaptureFrame, dims it ~45%, renders live
-crosshair guides, lets the user drag a glowing emerald spotlight rectangle with
-a live WxH pixel badge, and maps the chosen rectangle back into exact virtual
+Freezes the captured virtual-desktop CaptureFrame under a calm obsidian scrim
+(#050608), renders subtle monochrome hairlines, lets the user drag an ultra-crisp
+1px white (#F3F4F6) selection frame with delicate corner ticks and a compact
+monochrome W × H pill, and maps the chosen rectangle back into exact virtual
 screen BoundingBox coordinates.
 """
 
@@ -12,23 +13,14 @@ import ctypes
 import sys
 import time
 import tkinter as tk
+from tkinter import font as tkfont
 from typing import Any, Callable
 
 import numpy as np
 from PIL import Image, ImageTk
 
 from screenqr.contracts import BoundingBox, CaptureFrame, MonitorInfo
-
-# Pure dark-glass visual palette
-SURFACE_BG = "#0B0F17"
-CARD_BG = "#131A26"
-EMERALD = "#10B981"
-EMERALD_BRIGHT = "#34D399"
-EMERALD_GLOW = "#064E3B"
-CYAN = "#22D3EE"
-CYAN_DIM = "#0E7490"
-TEXT_PRIMARY = "#F8FAFC"
-TEXT_MUTED = "#94A3B8"
+from screenqr.ui.theme import draw_rounded_rect, get_palette, ui_font
 
 # Win32 positioning constants
 _GA_ROOT = 2
@@ -36,21 +28,9 @@ _HWND_TOPMOST = -1
 _SWP_FRAMECHANGED = 0x0020
 _SWP_SHOWWINDOW = 0x0040
 
-
-def _ui_font() -> str:
-    if sys.platform == "win32":
-        return "Segoe UI"
-    if sys.platform == "darwin":
-        return "SF Pro Display"
-    return "Ubuntu"
-
-
-def _mono_font() -> str:
-    if sys.platform == "win32":
-        return "Consolas"
-    if sys.platform == "darwin":
-        return "Menlo"
-    return "DejaVu Sans Mono"
+# Calm obsidian scrim RGB (#050608)
+_SCRIM_HEX = "#050608"
+_SCRIM_RGB = (5, 6, 8)
 
 
 def _set_geometry_virtual(win: tk.Toplevel, x: int, y: int, width: int, height: int) -> None:
@@ -137,15 +117,17 @@ def local_rect_to_virtual_bbox(
     )
 
 
-def _dim_frame_rgb(image: np.ndarray, brightness: float = 0.55) -> np.ndarray:
-    """Dim RGB frame by ~45% (keep 55% luminance) using fast integer numpy arithmetic."""
+def _dim_frame_rgb(image: np.ndarray, brightness: float = 0.50) -> np.ndarray:
+    """Blend RGB frame smoothly toward calm obsidian scrim (#050608) using integer math."""
     arr = np.asarray(image)
     if arr.ndim == 2:
         arr = np.stack([arr, arr, arr], axis=-1)
     elif arr.shape[2] > 3:
         arr = arr[:, :, :3]
-    factor = max(0, min(256, int(round(brightness * 256))))
-    dimmed = (arr.astype(np.uint16) * factor) >> 8
+    keep = max(0, min(256, int(round(brightness * 256))))
+    inv = 256 - keep
+    scrim = np.array(_SCRIM_RGB, dtype=np.uint16).reshape((1, 1, 3))
+    dimmed = (arr.astype(np.uint16) * keep + scrim * inv) >> 8
     return np.ascontiguousarray(dimmed.astype(np.uint8))
 
 
@@ -159,28 +141,16 @@ def _draw_rounded_pill(
     *,
     fill: str,
     outline: str,
-    width: float = 1.2,
+    width: float = 1.0,
     tags: str | tuple[str, ...] = (),
 ) -> int:
-    r = max(0.0, min(radius, (x2 - x1) / 2.0, (y2 - y1) / 2.0))
-    pts = [
-        x1 + r, y1,
-        x2 - r, y1,
-        x2, y1,
-        x2, y1 + r,
-        x2, y2 - r,
-        x2, y2,
-        x2 - r, y2,
-        x1 + r, y2,
-        x1, y2,
-        x1, y2 - r,
-        x1, y1 + r,
-        x1, y1,
-    ]
-    return canvas.create_polygon(
-        pts,
-        smooth=True,
-        splinesteps=10,
+    return draw_rounded_rect(
+        canvas,
+        x1,
+        y1,
+        x2,
+        y2,
+        radius,
         fill=fill,
         outline=outline,
         width=width,
@@ -189,16 +159,15 @@ def _draw_rounded_pill(
 
 
 class RegionSnipOverlay:
-    """Interactive frozen-desktop region snip overlay for manual QR selection."""
+    """Minimalist Quiet Glass frozen-desktop region snip overlay."""
 
     MIN_SELECTION_PX = 8
-    DIM_BRIGHTNESS = 0.55  # ~45% dimmed backdrop
+    DIM_BRIGHTNESS = 0.50  # Calm obsidian scrim blend
 
-    def __init__(self, tk_root: tk.Misc, lang: str = "ru") -> None:
+    def __init__(self, tk_root: tk.Misc, lang: str = "ru", theme: str = "dark") -> None:
         self.tk_root = tk_root
         self.lang = "en" if str(lang).lower().startswith("en") else "ru"
-        self._font = _ui_font()
-        self._mono = _mono_font()
+        self.theme = "light" if str(theme).lower() == "light" else "dark"
 
         self._window: tk.Toplevel | None = None
         self._canvas: tk.Canvas | None = None
@@ -229,8 +198,18 @@ class RegionSnipOverlay:
     def set_language(self, lang: str) -> None:
         self.lang = "en" if str(lang).lower().startswith("en") else "ru"
 
+    def set_theme(self, theme: str) -> None:
+        self.theme = "light" if str(theme).lower() == "light" else "dark"
+
     def _tr(self, ru: str, en: str) -> str:
         return en if self.lang == "en" else ru
+
+    def _measure_text(self, text: str, font_spec: tuple[Any, ...]) -> int:
+        try:
+            f = tkfont.Font(root=self.tk_root, font=font_spec)
+            return int(f.measure(text))
+        except Exception:
+            return len(text) * 7
 
     # ------------------------------------------------------------------
     # Public API
@@ -242,7 +221,7 @@ class RegionSnipOverlay:
         on_selected: Callable[[BoundingBox], Any],
         on_cancel: Callable[[], Any] | None = None,
     ) -> None:
-        """Freeze the captured frame across virtual desktop and let user drag a QR box."""
+        """Freeze the captured frame under a calm scrim and let user drag a QR box."""
         self.hide()
 
         self._frame = frame
@@ -271,11 +250,16 @@ class RegionSnipOverlay:
         dimmed_arr = _dim_frame_rgb(np.asarray(orig_pil), brightness=self.DIM_BRIGHTNESS)
         dimmed_pil = Image.fromarray(dimmed_arr, mode="RGB")
 
+        # Snip scrim and chrome stay obsidian-high-contrast over any desktop content
+        dark_pal = get_palette("dark")
+        scrim_bg = dark_pal.get("scrim", _SCRIM_HEX)
+        guide_color = dark_pal.get("border_strong", "#343A46")
+
         try:
             win = tk.Toplevel(self.tk_root)
             win.withdraw()
             win.overrideredirect(True)
-            win.configure(bg=SURFACE_BG)
+            win.configure(bg=scrim_bg)
             try:
                 win.attributes("-topmost", True)
             except tk.TclError:
@@ -285,7 +269,7 @@ class RegionSnipOverlay:
                 win,
                 width=win_w,
                 height=win_h,
-                bg=SURFACE_BG,
+                bg=scrim_bg,
                 highlightthickness=0,
                 bd=0,
                 cursor="crosshair",
@@ -295,12 +279,12 @@ class RegionSnipOverlay:
             self._dimmed_photo = ImageTk.PhotoImage(dimmed_pil, master=win)
             canvas.create_image(0, 0, anchor="nw", image=self._dimmed_photo, tags="backdrop")
 
-            # Full-canvas crosshair hairlines (initially hidden until pointer moves)
+            # Subtle monochrome crosshair hairlines (hidden until pointer moves)
             self._cross_h_id = canvas.create_line(
-                0, -10, win_w, -10, fill=CYAN_DIM, width=1, dash=(4, 4)
+                0, -10, win_w, -10, fill=guide_color, width=1, dash=(3, 3)
             )
             self._cross_v_id = canvas.create_line(
-                -10, 0, -10, win_h, fill=CYAN_DIM, width=1, dash=(4, 4)
+                -10, 0, -10, win_h, fill=guide_color, width=1, dash=(3, 3)
             )
 
             self._draw_instruction_banner(canvas, frame, win_w, win_h)
@@ -367,7 +351,7 @@ class RegionSnipOverlay:
         self._dragging = False
 
     # ------------------------------------------------------------------
-    # Instruction Banner & Interactive Rendering
+    # Instruction Pill & Interactive Rendering
     # ------------------------------------------------------------------
 
     def _primary_banner_center_x(self, frame: CaptureFrame, win_w: int) -> tuple[int, int]:
@@ -384,12 +368,12 @@ class RegionSnipOverlay:
         if primary is not None:
             wa_left, wa_top, wa_w, _wa_h = primary.effective_work_area()
             cx = (wa_left - frame.origin_x) + wa_w // 2
-            top_y = (wa_top - frame.origin_y) + 22
-            cx = max(220, min(cx, max(220, win_w - 220)))
-            top_y = max(16, top_y)
+            top_y = (wa_top - frame.origin_y) + 20
+            cx = max(180, min(cx, max(180, win_w - 180)))
+            top_y = max(14, top_y)
             return (int(cx), int(top_y))
 
-        return (win_w // 2, 24)
+        return (win_w // 2, 22)
 
     def _draw_instruction_banner(
         self,
@@ -398,12 +382,15 @@ class RegionSnipOverlay:
         win_w: int,
         _win_h: int,
     ) -> None:
+        dark_pal = get_palette("dark")
         hint = self._tr(
-            "Выделите область с QR-кодом   •   Esc или ПКМ — отмена",
-            "Drag to select QR region   •   Esc or Right-click to cancel",
+            "Выделите область с QR  ·  Esc отмена",
+            "Select QR region  ·  Esc cancel",
         )
-        pill_w = min(win_w - 32, max(360, 44 + len(hint) * 7))
-        pill_h = 38
+        hint_font = ui_font(9, "normal")
+        text_w = self._measure_text(hint, hint_font)
+        pill_w = min(max(120, win_w - 32), max(220, text_w + 32))
+        pill_h = 32
         cx, top_y = self._primary_banner_center_x(frame, win_w)
 
         x1 = cx - pill_w // 2
@@ -417,27 +404,37 @@ class RegionSnipOverlay:
             y1,
             x2,
             y2,
-            radius=11,
-            fill=SURFACE_BG,
-            outline=EMERALD,
-            width=1.4,
+            radius=10,
+            fill=dark_pal["bg_surface"],
+            outline=dark_pal["border_subtle"],
+            width=1.0,
             tags=self._hint_tags,
         )
         canvas.create_text(
             cx,
             (y1 + y2) / 2.0,
             text=hint,
-            fill=TEXT_PRIMARY,
-            font=(self._font, 10, "bold"),
+            fill=dark_pal["text_primary"],
+            font=hint_font,
             tags=self._hint_tags,
         )
+
+    def _canvas_dimensions(self) -> tuple[int, int]:
+        canvas = self._canvas
+        frame = self._frame
+        fw = max(1, int(frame.width)) if frame is not None else 1
+        fh = max(1, int(frame.height)) if frame is not None else 1
+        if canvas is None:
+            return (fw, fh)
+        cw = int(canvas.winfo_width())
+        ch = int(canvas.winfo_height())
+        return (cw if cw > 1 else fw, ch if ch > 1 else fh)
 
     def _update_crosshair(self, x: int, y: int) -> None:
         canvas = self._canvas
         if canvas is None or self._frame is None:
             return
-        w = max(1, int(canvas.winfo_width() or self._frame.width))
-        h = max(1, int(canvas.winfo_height() or self._frame.height))
+        w, h = self._canvas_dimensions()
         try:
             if self._cross_h_id is not None:
                 canvas.coords(self._cross_h_id, 0, y, w, y)
@@ -484,8 +481,7 @@ class RegionSnipOverlay:
         if canvas is None or frame is None:
             return
 
-        cw = max(1, int(canvas.winfo_width() or frame.width))
-        ch = max(1, int(canvas.winfo_height() or frame.height))
+        cw, ch = self._canvas_dimensions()
 
         x1 = max(0, min(self._start_x, self._cur_x, cw))
         y1 = max(0, min(self._start_y, self._cur_y, ch))
@@ -509,7 +505,7 @@ class RegionSnipOverlay:
                 self._cutout_item_id = None
             return
 
-        # Bright un-dimmed live spotlight cutout inside selection (throttled ~60 FPS)
+        # Bright un-dimmed live cutout inside selection (throttled ~60 FPS)
         now = time.perf_counter()
         if (
             self._orig_pil is not None
@@ -532,28 +528,22 @@ class RegionSnipOverlay:
             except Exception:
                 pass
 
-        # Outer emerald glow + crisp main border
-        canvas.create_rectangle(
-            x1 - 1,
-            y1 - 1,
-            x2 + 1,
-            y2 + 1,
-            outline=EMERALD_GLOW,
-            width=5,
-            tags=self._sel_tags,
-        )
+        dark_pal = get_palette("dark")
+        frame_white = dark_pal["text_primary"]  # #F3F4F6
+
+        # Ultra-crisp 1px white selection frame
         canvas.create_rectangle(
             x1,
             y1,
             x2,
             y2,
-            outline=EMERALD,
-            width=2,
+            outline=frame_white,
+            width=1,
             tags=self._sel_tags,
         )
 
-        # Crisp glowing L-brackets on all 4 corners
-        arm = max(8, min(24, int(min(bw, bh) * 0.25)))
+        # Delicate 2px white corner ticks
+        arm = max(8, min(16, int(min(bw, bh) * 0.22)))
         corners = [
             (x1, y1 + arm, x1, y1, x1 + arm, y1),
             (x2 - arm, y1, x2, y1, x2, y1 + arm),
@@ -563,16 +553,17 @@ class RegionSnipOverlay:
         for coords in corners:
             canvas.create_line(
                 *coords,
-                fill=EMERALD_BRIGHT,
-                width=3,
+                fill=frame_white,
+                width=2,
                 capstyle="round",
-                joinstyle="round",
+                joinstyle="miter",
                 tags=self._sel_tags,
             )
 
-        # Live W × H px badge
-        badge_text = f"{bw} × {bh} px"
-        badge_w = max(86, 20 + len(badge_text) * 7)
+        # Compact monochrome pixel-size pill (e.g. "320 × 320")
+        badge_text = f"{bw} × {bh}"
+        badge_font = ui_font(9, "normal", mono=True)
+        badge_w = max(76, self._measure_text(badge_text, badge_font) + 18)
         badge_h = 24
         bx1 = min(max(8, x1), max(8, cw - badge_w - 8))
         by1 = y1 - badge_h - 8 if y1 >= badge_h + 14 else min(ch - badge_h - 8, y2 + 8)
@@ -586,21 +577,20 @@ class RegionSnipOverlay:
             bx2,
             by2,
             radius=7,
-            fill=SURFACE_BG,
-            outline=EMERALD,
-            width=1.2,
+            fill=dark_pal["bg_surface"],
+            outline=dark_pal["border_subtle"],
+            width=1.0,
             tags=self._badge_tags,
         )
         canvas.create_text(
             (bx1 + bx2) / 2.0,
             (by1 + by2) / 2.0,
             text=badge_text,
-            fill=CYAN,
-            font=(self._mono, 9, "bold"),
+            fill=dark_pal["text_primary"],
+            font=badge_font,
             tags=self._badge_tags,
         )
 
-        # Keep selection chrome and badge above cutout & hint
         canvas.tag_raise(self._sel_tags)
         canvas.tag_raise(self._badge_tags)
 
