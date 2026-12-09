@@ -1084,3 +1084,79 @@ def test_background_loop_stops_promptly_during_long_initial_delay() -> None:
     assert elapsed < 2.0
     remaining = [t for t in threading.enumerate() if t.name == "screenqr-updater" and t.is_alive()]
     assert remaining == []
+
+
+def test_clean_pyinstaller_env_scrubs_meipass2_and_mei_path() -> None:
+    from screenqr.core.updater import _clean_pyinstaller_env
+
+    poisoned = {
+        "_MEIPASS2": r"C:\Temp\_MEI00000f382",
+        "_PYI_ARCHIVE_FILE": r"C:\App\ScreenQR.exe",
+        "_PYI_APPLICATION_HOME_DIR": r"C:\Temp\_MEI00000f382",
+        "TCL_LIBRARY": r"C:\Temp\_MEI00000f382\_tcl_data",
+        "TK_LIBRARY": r"C:\Temp\_MEI00000f382\_tk_data",
+        "PATH": r"C:\Temp\_MEI00000f382;C:\Windows\System32;C:\Temp\_MEI9999\bin",
+        "SYSTEMROOT": r"C:\Windows",
+    }
+    cleaned = _clean_pyinstaller_env(poisoned)
+    assert "_MEIPASS2" not in cleaned
+    assert "_PYI_ARCHIVE_FILE" not in cleaned
+    assert "_PYI_APPLICATION_HOME_DIR" not in cleaned
+    assert "TCL_LIBRARY" not in cleaned
+    assert "TK_LIBRARY" not in cleaned
+    assert cleaned["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
+    assert "_MEI" not in cleaned["PATH"]
+    assert r"C:\Windows\System32" in cleaned["PATH"]
+    assert cleaned["SYSTEMROOT"] == r"C:\Windows"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows swap script execution test")
+def test_windows_swap_script_scrubs_poisoned_meipass2_e2e(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression test: frozen PyInstaller --onefile self-update must scrub _MEIPASS2."""
+    install_dir = tmp_path / "install"
+    install_dir.mkdir()
+    target_cmd = install_dir / "ScreenQR.cmd"
+    target_cmd.write_text("@echo off\r\necho ScreenQR 1.2.0\r\nexit /b 0\r\n", encoding="ascii")
+
+    # New binary fails with exit 99 if _MEIPASS2 leaks or PYINSTALLER_RESET_ENVIRONMENT != 1
+    new_cmd = tmp_path / "ScreenQR_new.cmd"
+    new_cmd.write_text(
+        "@echo off\r\n"
+        "if defined _MEIPASS2 exit /b 99\r\n"
+        "if not \"%PYINSTALLER_RESET_ENVIRONMENT%\"==\"1\" exit /b 98\r\n"
+        "echo ScreenQR 1.2.1\r\n"
+        "exit /b 0\r\n",
+        encoding="ascii",
+    )
+
+    monkeypatch.setenv("_MEIPASS2", r"C:\NonExistent\_MEI00000dead")
+    monkeypatch.setenv("TCL_LIBRARY", r"C:\NonExistent\_MEI00000dead\_tcl_data")
+
+    cfg = AppConfig()
+    updater = AutoUpdater(cfg, current_version="1.2.0", current_executable=target_cmd, platform_override="win32")
+    info = UpdateInfo(
+        current_version="1.2.0",
+        latest_version="1.2.1",
+        update_available=True,
+        tag="v1.2.1",
+        download_url="https://example.invalid/ScreenQR.exe",
+        asset_name="ScreenQR.cmd",
+        sha256=compute_file_sha256(new_cmd),
+    )
+
+    outcome = updater.apply_update(info, downloaded_path=new_cmd, dry_run=False, relaunch=False, current_pid=99999999)
+    assert outcome.ok, outcome
+    assert updater.last_swap_log is not None
+
+    deadline = time.monotonic() + 20.0
+    log_text = ""
+    while time.monotonic() < deadline:
+        if updater.last_swap_log.exists():
+            log_text = updater.last_swap_log.read_text(encoding="utf-8", errors="replace")
+            if "SWAP COMPLETED" in log_text or "ROLLBACK" in log_text:
+                break
+        time.sleep(0.2)
+
+    assert "Verification PASSED" in log_text, log_text
+    assert "SWAP COMPLETED" in log_text, log_text
+    assert "ScreenQR 1.2.1" in target_cmd.read_text(encoding="ascii")

@@ -2,7 +2,7 @@
 'use strict';
 
 (() => {
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.2.1';
   const RELEASES_FALLBACK_URL = 'https://github.com/rozetkaaaa/ScreenQR/releases/latest';
   const IOS_SHORTCUT_FALLBACK_URL = 'https://rozetkaaaa.github.io/ScreenQR/ios/ScreenQR-BackTap.shortcut';
   const VERSION_MANIFEST_URL = './version.json';

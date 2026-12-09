@@ -386,6 +386,51 @@ def _locate_extracted_runtime(staging_dir: Path, binary_name: str = "ScreenQR") 
     return None
 
 
+_PYI_ENV_KEYS: tuple[str, ...] = (
+    "_MEIPASS2",
+    "_PYI_APPLICATION_HOME_DIR",
+    "_PYI_ARCHIVE_FILE",
+    "_PYI_PARENT_PROCESS_LEVEL",
+    "_PYI_SPLASH_IPC",
+    "TCL_LIBRARY",
+    "TK_LIBRARY",
+    "PYTHONHOME",
+    "PYTHONPATH",
+)
+
+
+def _clean_pyinstaller_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
+    """Return a clean environment stripped of PyInstaller onefile `_MEIPASS2` / `_MEI*` leaks.
+
+    Without scrubbing `_MEIPASS2` and setting `PYINSTALLER_RESET_ENVIRONMENT=1`, a detached
+    updater spawned from a frozen PyInstaller `--onefile` binary passes the dying `_MEI*`
+    temp directory to the newly launched `.exe`, causing `Failed to load Python DLL`.
+    """
+    src = os.environ if base_env is None else base_env
+    banned_upper = {k.upper() for k in _PYI_ENV_KEYS}
+    cleaned: dict[str, str] = {}
+    path_key = "PATH"
+
+    for key, val in src.items():
+        up = key.upper()
+        if up in banned_upper:
+            continue
+        if up == "PATH":
+            path_key = key
+            parts = [
+                seg for seg in val.split(os.pathsep)
+                if seg and not re.search(r"[\\/]_MEI[^\\/]+", seg, re.IGNORECASE)
+            ]
+            cleaned[key] = os.pathsep.join(parts)
+            continue
+        cleaned[key] = val
+
+    cleaned["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    if path_key not in cleaned and "PATH" in src:
+        cleaned["PATH"] = src["PATH"]
+    return cleaned
+
+
 def render_windows_swap_script(
     *,
     target_exe: Path,
@@ -406,6 +451,15 @@ def render_windows_swap_script(
             f"$LogPath    = {_ps_quote(str(log_path))}",
             f"$WaitPid    = {int(wait_pid)}",
             f"$Relaunch   = {relaunch_lit}",
+            "",
+            "# Scrub inherited PyInstaller --onefile environment so new binary unpacks fresh",
+            "foreach ($pyiKey in @('_MEIPASS2','_PYI_APPLICATION_HOME_DIR','_PYI_ARCHIVE_FILE','_PYI_PARENT_PROCESS_LEVEL','_PYI_SPLASH_IPC','TCL_LIBRARY','TK_LIBRARY','PYTHONHOME','PYTHONPATH')) {",
+            '    Remove-Item -Path ("Env:" + $pyiKey) -ErrorAction SilentlyContinue',
+            "}",
+            "$env:PYINSTALLER_RESET_ENVIRONMENT = '1'",
+            "if ($env:PATH) {",
+            "    $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -and ($_ -notmatch '[\\\\/]_MEI[^\\\\/]+') }) -join ';'",
+            "}",
             "",
             "function Write-UpdateLog([string]$Msg) {",
             '    $ts = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")',
@@ -456,7 +510,16 @@ def render_windows_swap_script(
             '    Write-UpdateLog "Process $WaitPid wait complete."',
             "}",
             "",
-            "Start-Sleep -Milliseconds 200",
+            "# Also wait for PyInstaller onefile parent bootloader holding $TargetPath",
+            "$normTarget = $TargetPath.ToLowerInvariant()",
+            "$bootDeadline = (Get-Date).AddSeconds(20)",
+            "while ((Get-Date) -lt $bootDeadline) {",
+            "    $holders = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and ($_.Path.ToLowerInvariant() -eq $normTarget) })",
+            "    if ($holders.Count -eq 0) { break }",
+            "    Start-Sleep -Milliseconds 150",
+            "}",
+            "",
+            "Start-Sleep -Milliseconds 250",
             "",
             "$lowerTarget = $TargetPath.ToLowerInvariant()",
             '$isBatch = $lowerTarget.EndsWith(".cmd") -or $lowerTarget.EndsWith(".bat")',
@@ -499,13 +562,14 @@ def render_windows_swap_script(
             "        $psi.CreateNoWindow = $true",
             "        $psi.RedirectStandardOutput = $true",
             "        $psi.RedirectStandardError = $true",
+            "        $psi.EnvironmentVariables['PYINSTALLER_RESET_ENVIRONMENT'] = '1'",
             "        if ($workDir -and (Test-Path -LiteralPath $workDir)) {",
             "            $psi.WorkingDirectory = $workDir",
             "        }",
             "        $p = [System.Diagnostics.Process]::Start($psi)",
             "        $stdoutTask = $p.StandardOutput.ReadToEndAsync()",
             "        $stderrTask = $p.StandardError.ReadToEndAsync()",
-            "        if ($p.WaitForExit(15000)) {",
+            "        if ($p.WaitForExit(30000)) {",
             "            $verifyCode = $p.ExitCode",
             "            $verifyOut = ($stdoutTask.GetAwaiter().GetResult() + ' ' + $stderrTask.GetAwaiter().GetResult()).Trim()",
             "            if ($verifyCode -eq 0) {",
@@ -513,7 +577,7 @@ def render_windows_swap_script(
             "            }",
             "        } else {",
             "            try { $p.Kill() } catch {}",
-            '            Write-UpdateLog "Verification timed out after 15s."',
+            '            Write-UpdateLog "Verification timed out after 30s."',
             "        }",
             "    } catch {",
             '        Write-UpdateLog "Verification launch error: $($_.Exception.Message)"',
@@ -1058,6 +1122,7 @@ class AutoUpdater:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            env=_clean_pyinstaller_env(),
             close_fds=True,
             creationflags=creationflags,
         )

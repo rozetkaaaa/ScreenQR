@@ -1,7 +1,7 @@
 /* ScreenQR PWA Service Worker — 100% Offline Cache-First + Android Share Target */
 'use strict';
 
-const CACHE_VERSION = 'v1.2.0';
+const CACHE_VERSION = 'v1.2.1';
 const STATIC_CACHE = `screenqr-static-${CACHE_VERSION}`;
 const SHARE_CACHE = 'screenqr-share-inbox-v1';
 const SHARED_IMAGE_KEY = '/__screenqr_shared_image__';
