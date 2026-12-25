@@ -15,7 +15,7 @@
   const MAX_HISTORY_ITEMS = 100;
 
   // =========================================================================
-  // 1. Localization (RU default, EN toggle)
+  // 1. Localization (Auto-detect navigator.language + ?lang= override, EN default for non-RU)
   // =========================================================================
 
   const I18N = {
@@ -59,6 +59,7 @@
       btn_close: 'Закрыть',
       btn_clear: 'Очистить',
       shield_title: 'Щит безопасности ScreenQR',
+      sbp_mark: 'СБП',
       sbp_badge_desc: 'Система быстрых платежей ЦБ РФ (НСПК)',
       bank_badge_desc: 'Банковские реквизиты (ГОСТ Р 56042)',
       label_raw: 'Содержимое QR',
@@ -229,7 +230,8 @@
       btn_close: 'Close',
       btn_clear: 'Clear',
       shield_title: 'ScreenQR Security Shield',
-      sbp_badge_desc: 'Russian Faster Payments System (SBP / NSPK)',
+      sbp_mark: 'SBP',
+      sbp_badge_desc: 'Faster Payments System (SBP / NSPK)',
       bank_badge_desc: 'Russian Bank Payment Details (GOST R 56042)',
       label_raw: 'Raw QR Payload',
       btn_reveal: 'Reveal secret',
@@ -363,10 +365,21 @@
 
   let currentLang = (() => {
     try {
+      const urlLang = (new URLSearchParams(window.location.search).get('lang') || '').toLowerCase().trim();
+      if (urlLang === 'en' || urlLang === 'ru') return urlLang;
+    } catch (_) {}
+    try {
       const saved = localStorage.getItem(STORAGE_LANG_KEY);
       if (saved === 'en' || saved === 'ru') return saved;
     } catch (_) {}
-    return 'ru';
+    try {
+      const langs = Array.isArray(navigator.languages) && navigator.languages.length
+        ? navigator.languages
+        : [navigator.language || 'en'];
+      const primary = String(langs[0] || 'en').toLowerCase();
+      return primary.startsWith('ru') ? 'ru' : 'en';
+    } catch (_) {}
+    return 'en';
   })();
 
   function t(key, vars) {
@@ -2859,9 +2872,12 @@
   // 13. Language Switching
   // =========================================================================
 
-  function applyLanguage(lang) {
+  function applyLanguage(lang, opts = {}) {
+    const persist = opts.persist !== false;
     currentLang = lang === 'en' ? 'en' : 'ru';
-    try { localStorage.setItem(STORAGE_LANG_KEY, currentLang); } catch (_) {}
+    if (persist) {
+      try { localStorage.setItem(STORAGE_LANG_KEY, currentLang); } catch (_) {}
+    }
     document.documentElement.lang = currentLang;
     document.title = t('page_title');
 
@@ -3527,7 +3543,7 @@
       pasteKbd.textContent = '⌘V';
     }
     bindEvents();
-    applyLanguage(currentLang);
+    applyLanguage(currentLang, { persist: false });
     registerServiceWorker();
     checkCompanionServer();
     checkVersionManifest({ manual: false });
