@@ -1,9 +1,9 @@
 {
   "id": "/",
-  "name": "ScreenQR — Сканер QR с экрана",
+  "name": "ScreenQR — On-Screen QR Scanner",
   "short_name": "ScreenQR",
-  "description": "Мгновенное 100% офлайн-сканирование QR-кодов со скриншотов, буфера обмена, экрана и камеры. Без отправки данных на сервер.",
-  "lang": "ru",
+  "description": "Instant 100% offline QR code scanner for screenshots, clipboard, live screen capture, and camera. Zero cloud uploads.",
+  "lang": "en",
   "dir": "ltr",
   "start_url": "/",
   "scope": "/",
@@ -75,23 +75,23 @@
   ],
   "shortcuts": [
     {
-      "name": "Сканировать скриншот",
-      "short_name": "Скриншот",
-      "description": "Выбрать скриншот или фото из галереи",
+      "name": "Scan Screenshot",
+      "short_name": "Screenshot",
+      "description": "Pick a screenshot or photo from gallery",
       "url": "/?action=file",
       "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Из буфера обмена",
-      "short_name": "Буфер",
-      "description": "Распознать QR-код из буфера обмена",
+      "name": "Paste from Clipboard",
+      "short_name": "Clipboard",
+      "description": "Decode a QR code from clipboard",
       "url": "/?action=clipboard",
       "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Камера",
-      "short_name": "Камера",
-      "description": "Открыть живой сканер камеры",
+      "name": "Live Camera",
+      "short_name": "Camera",
+      "description": "Open live camera scanner",
       "url": "/?action=camera",
       "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }

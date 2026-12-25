@@ -1,6 +1,55 @@
-# ScreenQR v1.2.0 — Мгновенный кроссплатформенный сканер QR-кодов с экрана
+# ScreenQR — Instant Cross-OS On-Screen QR Scanner
 
-> **English Quick Summary:** **ScreenQR v1.2.0 (Quiet Glass)** is a 100% offline, ultra-fast (<50 ms on 1080p), low-RAM cross-OS on-screen QR scanner for **Windows, macOS, Linux (X11 & Wayland), Android, iOS/iPadOS, and Web PWA**. Built around the **Quiet Glass Design System** ([`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md) · [`design/tokens.json`](design/tokens.json)), a **Low-RAM / Zero-CPU idle runtime** (lazy `cv2`, `EmptyWorkingSet` / `malloc_trim`, `BELOW_NORMAL` idle priority), **Always-On self-healing persistence** (5-minute `--ensure-running` Windows Task Scheduler watchdog, macOS `LaunchAgent KeepAlive + ProcessType=Background`, Linux `systemd --user Restart=always + MemoryHigh=96M`), and **SHA-256 verified Cross-Device OTA Auto-Updates**. Press `Ctrl+Shift+Q` (`Cmd+Shift+Q` on macOS) or hold `Ctrl+Alt+Q` for live Hold-to-Scan radar to instantly decode any QR code on any monitor — including dark-mode inverted, rotated, blurred, tiny 4K, and multi-QR screens — with a zero-focus-steal `2px` laser overlay, calm Spotlight-style `ActionHUD`, and built-in phishing shield.
+**100% Offline · `<50 ms` 1080p Decoding · Low-RAM / Zero-CPU Idle · 154+ Automated Tests · MIT Licensed**
+
+ScreenQR is a lightweight, privacy-first cross-platform QR scanner for **Windows, macOS, Linux (X11 & Wayland), Android, iOS/iPadOS, and Web PWA**. Press `Ctrl+Shift+Q` (`Cmd+Shift+Q` on macOS) or hold `Ctrl+Alt+Q` for live Hold-to-Scan radar to decode any QR code on any monitor — including dark-mode inverted, rotated, blurred, tiny 4K, and multi-QR screens — without stealing window focus or sending screenshots to the cloud.
+
+### Live Demo & Endpoints
+- **Live Offline Web PWA (runs locally in any browser/phone):** https://rozetkaaaa.github.io/ScreenQR/
+- **Prebuilt Cross-OS Releases (Windows, macOS, Linux, Android):** https://github.com/rozetkaaaa/ScreenQR/releases/latest
+- **iOS / iPadOS Back-Tap Shortcut Portal:** https://rozetkaaaa.github.io/ScreenQR/ios/INSTALL_IOS.html
+- **SHA-256 OTA Update Manifest:** https://rozetkaaaa.github.io/ScreenQR/version.json
+- **Quiet Glass Design System:** [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md) · [`design/tokens.json`](design/tokens.json)
+
+### Core Engineering Highlights
+- **Sub-50 ms Multi-Stage Decoding:** Fast `zxing-cpp` Stage 1 with lazy-loaded `OpenCV ArUco` / CLAHE fallback, cursor ROI prioritization, and 4K tiling for tiny, rotated, low-contrast, or inverted QR codes.
+- **Low-RAM & 0% Idle CPU:** Lazy `cv2` import avoids ~40–60 MB RAM overhead on fast scans; `EmptyWorkingSet` (Win32) / `malloc_trim` (Linux) releases pages immediately after HUD close while idling at `BELOW_NORMAL` priority.
+- **Built-in Security Shield & Privacy:** 100% on-device processing. Blocks dangerous schemes (`javascript:`, `file://`, executable installers) and unencrypted auth/payment HTTP links, flags Punycode IDN homographs, raw IP URLs, and link shorteners, and masks 2FA/OTP secrets (excluded from history by default).
+- **13 Structured Payload Parsers:** URL, Wi-Fi (1-click OS connect), 2FA/OTP, vCard/MeCard, Crypto wallets, Messengers, Email, Phone, SMS, Geo coordinates, Payment QR (including SBP & GOST R 56042), and plain UTF-8 text.
+- **Always-On Self-Healing Persistence (Zero-UAC):** Windows Task Scheduler 5-minute `--ensure-running` watchdog + named-mutex single-instance guard, macOS `LaunchAgent` (`KeepAlive`, `ProcessType=Background`), and Linux `systemd --user` (`Restart=always`, `MemoryHigh=96M`).
+- **SHA-256 Verified Cross-Device OTA Updates:** Unified GitHub Actions release pipeline delivering signed/hashed updates with atomic `.bak` rollback across Desktop, Android, iOS, and Service Worker PWA.
+- **Verified Reliability:** Backed by **154+ automated unit & integration tests** covering decoding, payload parsing, security heuristics, UI theme tokens, memory trimming, watchdog idempotency, and OTA integrity (`pytest -v`).
+
+### Quick Start (Desktop & Tests)
+```bash
+# Install editable package with dev/test dependencies
+python -m pip install -e "./desktop[dev]"
+
+# Run the full 154+ automated test suite
+python -m pytest -v
+
+# Run offline self-diagnostics and 1080p latency benchmark
+python -m screenqr --self-test
+python -m screenqr --benchmark
+
+# Launch resident system tray daemon (Ctrl+Shift+Q / Cmd+Shift+Q)
+python -m screenqr --tray
+```
+
+| Action | Windows / Linux (X11) | macOS |
+| :--- | :---: | :---: |
+| **Instant multi-monitor scan** | `Ctrl + Shift + Q` | `Cmd + Shift + Q` |
+| **Live Hold-to-Scan radar** | Hold `Ctrl + Alt + Q` | Hold `Cmd + Alt + Q` |
+| **Frozen Region Snip (2x–3x deep decode)** | `Ctrl + Shift + A` | `Cmd + Shift + A` |
+
+### License
+Released under the [MIT License](LICENSE).
+
+---
+
+## Русская документация (Russian Documentation)
+
+### ScreenQR v1.2.0 — Мгновенный кроссплатформенный сканер QR-кодов с экрана
 
 **Публичные ссылки и спецификации / Public Live Endpoints & Specs:**
 - **Репозиторий и релизы (GitHub):** https://github.com/rozetkaaaa/ScreenQR · [Последний релиз](https://github.com/rozetkaaaa/ScreenQR/releases/latest)
