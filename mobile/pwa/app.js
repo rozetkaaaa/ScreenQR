@@ -31,7 +31,7 @@
       theme_to_light: 'Переключить на светлую тему',
       theme_to_dark: 'Переключить на тёмную тему',
       latency_unit: 'мс',
-      hero_title: 'Сканер QR с экрана',
+      hero_title: 'Сканируйте любые QR-коды с экрана офлайн',
       hero_sub: '100% на устройстве · скриншоты, буфер, экран и камера',
       drop_hero_title: 'Выбрать скриншот или вставить',
       drop_hero_hint: 'PNG, JPG, WebP · перетащите сюда, Ctrl+V или «Поделиться»',
@@ -203,7 +203,7 @@
       theme_to_light: 'Switch to light theme',
       theme_to_dark: 'Switch to dark theme',
       latency_unit: 'ms',
-      hero_title: 'On-Screen QR Scanner',
+      hero_title: 'Scan Any On-Screen QR Code Offline',
       hero_sub: '100% on-device · screenshots, clipboard, screen & camera',
       drop_hero_title: 'Pick a screenshot or paste',
       drop_hero_hint: 'PNG, JPG, WebP · drop file, Ctrl+V or Share Sheet',
@@ -2880,7 +2880,9 @@
 
   function selectGuideTab(tabName) {
     document.querySelectorAll('[data-guide-tab]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.guideTab === tabName);
+      const isActive = btn.dataset.guideTab === tabName;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-selected', String(isActive));
     });
     ['android', 'ios', 'desktop'].forEach((name) => {
       const panel = $(`guide-panel-${name}`);
@@ -2995,12 +2997,6 @@
     let dragCounter = 0;
 
     dropZone.addEventListener('click', triggerFilePick);
-    dropZone.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        triggerFilePick();
-      }
-    });
 
     window.addEventListener('dragenter', (e) => {
       if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
@@ -3487,7 +3483,13 @@
     const isSecure = window.isSecureContext || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
     if (!isSecure) return;
 
+    let hadController = Boolean(navigator.serviceWorker.controller);
+
     navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
       if (state.swRefreshing) return;
       state.swRefreshing = true;
       window.location.reload();

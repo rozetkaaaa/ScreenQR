@@ -132,14 +132,14 @@
     <!-- Calm Single Focal Hero (Zero-Scroll Mobile & Desktop) -->
     <section class="hero-deck" aria-label="QR Scanner">
       <div class="hero-head">
-        <h1 class="hero-title" data-i18n="hero_title">On-Screen QR Scanner</h1>
+        <h1 class="hero-title" data-i18n="hero_title">Scan Any On-Screen QR Code Offline</h1>
         <p class="hero-sub" data-i18n="hero_sub">100% on-device · screenshots, clipboard, screen &amp; camera</p>
       </div>
 
       <input id="file-input" type="file" accept="image/*" hidden>
 
       <!-- Single Crisp Focal Dropzone / Tap Card -->
-      <div id="drop-zone" class="focal-dropzone" role="button" tabindex="0" aria-label="Pick a screenshot or paste">
+      <div id="drop-zone" class="focal-dropzone">
         <div class="focal-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 8V6a2 2 0 0 1 2-2h2"/>
@@ -427,10 +427,10 @@
       <button id="btn-close-guide" class="close-btn" type="button" aria-label="Close">&times;</button>
     </div>
 
-    <div class="guide-tabs" role="tablist">
-      <button class="guide-tab active" type="button" data-guide-tab="android">Android</button>
-      <button class="guide-tab" type="button" data-guide-tab="ios">iOS / iPadOS</button>
-      <button class="guide-tab" type="button" data-guide-tab="desktop" data-i18n="tab_desktop">PC / ChromeOS</button>
+    <div class="guide-tabs" role="tablist" aria-label="Platform setup guides">
+      <button class="guide-tab active" type="button" role="tab" aria-selected="true" data-guide-tab="android">Android</button>
+      <button class="guide-tab" type="button" role="tab" aria-selected="false" data-guide-tab="ios">iOS / iPadOS</button>
+      <button class="guide-tab" type="button" role="tab" aria-selected="false" data-guide-tab="desktop" data-i18n="tab_desktop">PC / ChromeOS</button>
     </div>
 
     <div class="modal-body">
