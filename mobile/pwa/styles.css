@@ -2,6 +2,7 @@
 
 :root,
 [data-theme="dark"] {
+  color-scheme: light dark;
   --bg-canvas: #0C0D10;
   --bg-surface: #13151A;
   --bg-elevated: #1A1D24;
@@ -26,6 +27,7 @@
   --accent-danger: #F87171;
   --accent-danger-soft: #271316;
   --accent-danger-border: #542127;
+  --danger-cta-bg: #B91C1C;
 
   --laser-primary: #34D399;
   --laser-secondary: #9CA3AF;
@@ -48,6 +50,7 @@
 }
 
 [data-theme="light"] {
+  color-scheme: light;
   --bg-canvas: #F7F8FA;
   --bg-surface: #FFFFFF;
   --bg-elevated: #F1F3F6;
@@ -64,14 +67,15 @@
   --cta-bg-hover: #232732;
   --cta-text: #FFFFFF;
 
-  --accent-success: #059669;
+  --accent-success: #047857;
   --accent-success-soft: #ECFDF5;
-  --accent-caution: #D97706;
+  --accent-caution: #92400E;
   --accent-caution-soft: #FFFBEB;
   --accent-caution-border: #FDE68A;
-  --accent-danger: #DC2626;
+  --accent-danger: #B91C1C;
   --accent-danger-soft: #FEF2F2;
   --accent-danger-border: #FECACA;
+  --danger-cta-bg: #B91C1C;
 
   --laser-primary: #10B981;
   --laser-secondary: #6B7280;
@@ -214,7 +218,7 @@ button {
   background: var(--bg-elevated);
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.4;
   white-space: nowrap;
@@ -261,7 +265,7 @@ button {
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -345,7 +349,7 @@ button {
   border-radius: var(--radius-pill);
   background: var(--cta-bg);
   color: var(--cta-text);
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 15px;
   text-align: center;
@@ -366,7 +370,7 @@ button {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
   height: 26px;
@@ -582,7 +586,7 @@ button {
 
 .kbd-hint {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-muted);
   padding: 1px 5px;
@@ -832,7 +836,7 @@ button {
   background: var(--bg-elevated);
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -901,7 +905,7 @@ button {
 
 .mono-meta {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -943,7 +947,7 @@ button {
 
 .meta-latency {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -951,7 +955,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
@@ -1013,7 +1017,7 @@ button {
   padding: 2px 7px;
   border-radius: var(--radius-xs);
   font-weight: 700;
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   background: var(--cta-bg);
   color: var(--cta-text);
@@ -1091,7 +1095,7 @@ button {
 .field-val {
   color: var(--text-primary);
   font-weight: 500;
-  word-break: break-all;
+  overflow-wrap: anywhere;
   text-align: right;
 }
 
@@ -1106,7 +1110,7 @@ button {
   color: var(--text-secondary);
   border-radius: var(--radius-xs);
   padding: 3px 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
@@ -1248,7 +1252,7 @@ button {
 }
 
 .btn-primary.btn-danger-cta {
-  background: var(--accent-danger);
+  background: var(--danger-cta-bg);
   color: #FFFFFF;
 }
 
@@ -1335,7 +1339,7 @@ button {
 }
 
 .section-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1364,11 +1368,11 @@ button {
   background: var(--bg-canvas);
   border: 1px solid var(--border-subtle);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--text-secondary);
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: anywhere;
   max-height: 120px;
   overflow-y: auto;
 }
@@ -1583,7 +1587,7 @@ button {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -1619,7 +1623,7 @@ button {
 .history-sub {
   font-size: 12px;
   color: var(--text-muted);
-  word-break: break-all;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1721,7 +1725,7 @@ button {
 
 .guide-steps code {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 5px;
   background: var(--bg-elevated);
@@ -1815,10 +1819,10 @@ button {
 }
 
 .download-card-file {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .release-modal-footer {
@@ -1878,7 +1882,7 @@ button {
 }
 
 .update-banner-notes {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -2107,5 +2111,47 @@ button {
 
   .update-banner-actions {
     justify-content: flex-end;
+  }
+}
+
+/* =========================================================================
+   Accessibility: Reduced Motion & Clean Print Stylesheet (WCAG 2.2)
+   ========================================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #111318 !important;
+  }
+  .topbar-actions,
+  .secondary-strip,
+  .window-drop-overlay,
+  .scanning-bar,
+  .drawer,
+  .drawer-backdrop,
+  .modal,
+  .modal-backdrop,
+  .update-banner,
+  .toast-container {
+    display: none !important;
+  }
+  .surface-card,
+  .focal-dropzone {
+    background: #FFFFFF !important;
+    color: #111318 !important;
+    border: 1px solid #CFD5DF !important;
+    box-shadow: none !important;
   }
 }
