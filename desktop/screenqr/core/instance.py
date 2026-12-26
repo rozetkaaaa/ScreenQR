@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import selectors
 import socket
 import socketserver
 import sys
@@ -75,7 +76,11 @@ def _write_private_json_atomic(path: Path, data: dict[str, Any]) -> None:
 
 
 class _IPCServer(socketserver.ThreadingTCPServer):
-    """Localhost-only threaded TCP server for waking the primary daemon."""
+    """Localhost-only threaded TCP server for waking the primary daemon.
+
+    Uses a selector + socketpair wakeup so idle listening consumes 0% CPU
+    (zero polling) while `shutdown()` completes in <5 ms.
+    """
 
     daemon_threads = True
     request_queue_size = 16
@@ -89,7 +94,70 @@ class _IPCServer(socketserver.ThreadingTCPServer):
     ) -> None:
         self.ipc_token = token
         self.on_command = on_command
+        self._stop_event = threading.Event()
+        self._stopped_event = threading.Event()
+        self._stopped_event.set()
+        self._wake_r: socket.socket | None = None
+        self._wake_w: socket.socket | None = None
+        try:
+            r_sock, w_sock = socket.socketpair()
+            r_sock.setblocking(False)
+            w_sock.setblocking(False)
+            self._wake_r, self._wake_w = r_sock, w_sock
+        except OSError:
+            self._wake_r = self._wake_w = None
         super().__init__(server_address, _IPCRequestHandler)
+
+    def serve_forever(self, poll_interval: float = 0.5) -> None:
+        if self._wake_r is None or self._wake_w is None:
+            super().serve_forever(poll_interval=poll_interval)
+            return
+
+        self._stop_event.clear()
+        self._stopped_event.clear()
+        try:
+            with selectors.DefaultSelector() as sel:
+                sel.register(self.socket, selectors.EVENT_READ, data="accept")
+                sel.register(self._wake_r, selectors.EVENT_READ, data="wake")
+                while not self._stop_event.is_set():
+                    try:
+                        ready = sel.select()
+                    except OSError:
+                        break
+                    if self._stop_event.is_set():
+                        break
+                    for key, _events in ready:
+                        if key.data == "accept":
+                            self._handle_request_noblock()
+                        else:
+                            try:
+                                self._wake_r.recv(64)
+                            except OSError:
+                                pass
+        finally:
+            self._stopped_event.set()
+
+    def shutdown(self) -> None:
+        if self._wake_r is None or self._wake_w is None:
+            super().shutdown()
+            return
+        self._stop_event.set()
+        try:
+            self._wake_w.send(b"\x01")
+        except OSError:
+            pass
+        self._stopped_event.wait(timeout=2.0)
+
+    def server_close(self) -> None:
+        for sock_attr in ("_wake_r", "_wake_w"):
+            sock = getattr(self, sock_attr, None)
+            setattr(self, sock_attr, None)
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+        super().server_close()
 
 
 class _IPCRequestHandler(socketserver.StreamRequestHandler):
@@ -332,7 +400,7 @@ class SingleInstanceGuard:
             actual_port = int(server.server_address[1])
             thread = threading.Thread(
                 target=server.serve_forever,
-                kwargs={"poll_interval": 0.05},
+                kwargs={"poll_interval": 2.0},
                 name=f"{self._safe_id}-ipc",
                 daemon=True,
             )

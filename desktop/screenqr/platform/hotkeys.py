@@ -126,6 +126,37 @@ _KEY_ALIASES: dict[str, str] = {
     "rbracket": "rbracket",
 }
 
+# Standard Russian ЙЦУКЕН -> physical QWERTY fallback for layout-independent
+# hotkeys on macOS / Wayland where pynput may only deliver localized chars.
+_CYRILLIC_TO_LATIN: dict[str, str] = {
+    "й": "q",
+    "ц": "w",
+    "у": "e",
+    "к": "r",
+    "е": "t",
+    "н": "y",
+    "г": "u",
+    "ш": "i",
+    "щ": "o",
+    "з": "p",
+    "ф": "a",
+    "ы": "s",
+    "в": "d",
+    "а": "f",
+    "п": "g",
+    "р": "h",
+    "о": "j",
+    "л": "k",
+    "д": "l",
+    "я": "z",
+    "ч": "x",
+    "с": "c",
+    "м": "v",
+    "и": "b",
+    "т": "n",
+    "ь": "m",
+}
+
 # Win32 constants
 MOD_ALT = 0x0001
 MOD_CONTROL = 0x0002
@@ -1105,7 +1136,10 @@ class HotkeyManager:
             code = ord(char)
             if 1 <= code <= 26:
                 return chr(code + 96)
-            return _normalize_main_key(char.lower())
+            lower_char = char.lower()
+            if lower_char in _CYRILLIC_TO_LATIN:
+                return _CYRILLIC_TO_LATIN[lower_char]
+            return _normalize_main_key(lower_char)
 
         return None
 

@@ -181,6 +181,9 @@ from screenqr.core.memory import get_process_rss_mb, trim_working_set
 
 app = ScreenQRApp(config_dir=Path(sys.argv[1]))
 eager_forbidden = [
+    "numpy",
+    "zxingcpp",
+    "mss",
     "cv2",
     "qrcode",
     "screenqr.companion.server",
@@ -244,13 +247,41 @@ def test_memory_rss_trim_and_process_priority() -> None:
     stats_no_gc = trim_working_set(run_gc=False)
     assert stats_no_gc["after_mb"] > 0.0
 
-    try:
-        assert set_process_priority("idle") is True
-        assert set_process_priority("normal") is True
-        if sys.platform == "win32":
+    if sys.platform == "win32":
+        try:
+            assert set_process_priority("idle") is True
+            assert set_process_priority("normal") is True
             assert set_process_priority("high") is True
-    finally:
-        set_process_priority("normal")
+        finally:
+            set_process_priority("normal")
+    else:
+        # On POSIX (Linux/macOS), raising nice (+5 for "idle") works unprivileged,
+        # while lowering nice back to 0 ("normal") requires root / CAP_SYS_NICE.
+        # Run inside an isolated subprocess so we never leave the pytest runner niced.
+        prio_script = (
+            "import json, os; "
+            "from screenqr.core.memory import set_process_priority; "
+            "idle_ok = set_process_priority('idle'); "
+            "normal_ok = set_process_priority('normal'); "
+            "is_root = hasattr(os, 'geteuid') and os.geteuid() == 0; "
+            "print(json.dumps({'idle_ok': idle_ok, 'normal_ok': normal_ok, 'is_root': is_root}))"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", prio_script],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=_subprocess_env(),
+            timeout=15,
+            check=False,
+        )
+        assert proc.returncode == 0, proc.stderr
+        pdata = json.loads(proc.stdout)
+        assert pdata["idle_ok"] is True
+        if pdata["is_root"]:
+            assert pdata["normal_ok"] is True
+        else:
+            assert isinstance(pdata["normal_ok"], bool)
 
     with pytest.raises(ValueError):
         set_process_priority("turbo")  # type: ignore[arg-type]
@@ -387,3 +418,92 @@ def test_cli_theme_flag_and_live_theme_reload(tmp_path: Path) -> None:
     assert ("overlay_theme", "light") in events
     assert ("snip_theme", "light") in events
     assert ("hud_theme", "light") in events
+
+
+def test_clean_subprocess_openblas_cap_keeps_numpy_private_memory_low() -> None:
+    """Importing screenqr caps BLAS threads to 1 so lazy numpy stays lightweight."""
+    script = r"""
+import ctypes, json, os, sys
+import screenqr  # noqa: F401 - must configure single-thread BLAS env defaults
+
+env_blas = os.environ.get("OPENBLAS_NUM_THREADS", "")
+numpy_before = "numpy" in sys.modules
+import numpy as np  # noqa: F401
+
+priv_mb = None
+if sys.platform == "win32":
+    from ctypes import wintypes
+
+    class _PMC_EX(ctypes.Structure):
+        _fields_ = [
+            ("cb", wintypes.DWORD),
+            ("PageFaultCount", wintypes.DWORD),
+            ("PeakWorkingSetSize", ctypes.c_size_t),
+            ("WorkingSetSize", ctypes.c_size_t),
+            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+            ("PagefileUsage", ctypes.c_size_t),
+            ("PeakPagefileUsage", ctypes.c_size_t),
+            ("PrivateUsage", ctypes.c_size_t),
+        ]
+
+    psapi = ctypes.WinDLL("psapi")
+    k32 = ctypes.WinDLL("kernel32")
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    psapi.GetProcessMemoryInfo.argtypes = [
+        wintypes.HANDLE,
+        ctypes.POINTER(_PMC_EX),
+        wintypes.DWORD,
+    ]
+    c = _PMC_EX()
+    c.cb = ctypes.sizeof(_PMC_EX)
+    psapi.GetProcessMemoryInfo(k32.GetCurrentProcess(), ctypes.byref(c), c.cb)
+    priv_mb = round(c.PrivateUsage / (1024.0 * 1024.0), 2)
+
+print(json.dumps({
+    "openblas_threads": env_blas,
+    "numpy_before": numpy_before,
+    "priv_mb": priv_mb,
+}))
+"""
+    env = _subprocess_env()
+    for var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        env.pop(var, None)
+
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        timeout=30,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    data = json.loads(proc.stdout)
+    assert data["openblas_threads"] == "1"
+    assert data["numpy_before"] is False
+    if sys.platform == "win32":
+        assert data["priv_mb"] is not None and data["priv_mb"] < 80.0, (
+            f"Expected numpy Private Commit < 80 MB with OPENBLAS=1, got {data}"
+        )
+
+
+def test_ipc_server_zero_poll_fast_shutdown(tmp_path: Path) -> None:
+    """Zero-poll selector IPC listener delivers commands and shuts down in <0.5s."""
+    unique_id = f"ScreenQR_ZeroPollIPC_{os.getpid()}_{uuid.uuid4().hex[:8]}"
+    received: list[str] = []
+    guard = SingleInstanceGuard(app_id=unique_id, ipc_port=0, state_dir=tmp_path)
+    assert guard.acquire() is True
+    try:
+        guard.start_ipc_listener(received.append)
+        assert guard.signal_existing("SETTINGS") is True
+        assert received == ["SETTINGS"]
+        t0 = time.perf_counter()
+        guard.release()
+        elapsed = time.perf_counter() - t0
+        assert elapsed < 0.5, f"IPC shutdown took too long: {elapsed:.3f}s"
+    finally:
+        guard.release()

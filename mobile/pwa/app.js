@@ -2,7 +2,7 @@
 'use strict';
 
 (() => {
-  const APP_VERSION = '1.2.1';
+  const APP_VERSION = '1.2.2';
   const RELEASES_FALLBACK_URL = 'https://github.com/rozetkaaaa/ScreenQR/releases/latest';
   const IOS_SHORTCUT_FALLBACK_URL = 'https://rozetkaaaa.github.io/ScreenQR/ios/ScreenQR-BackTap.shortcut';
   const VERSION_MANIFEST_URL = './version.json';
@@ -166,8 +166,9 @@
       fld_coords: 'Координаты',
       fld_host: 'Домен',
       fld_bank_id: 'ID банка',
-      footer_updates: 'Обновления и загрузки (v1.2.0)',
-      release_modal_title: 'ScreenQR v1.2.0 — Обновления и загрузки',
+      footer_updates: `Обновления и загрузки (v${APP_VERSION})`,
+      footer_built_by: 'Автор: Аслан Гомма',
+      release_modal_title: `ScreenQR v${APP_VERSION} — Обновления и загрузки`,
       update_status_idle: 'Автообновление включено',
       update_status_checking: 'Проверка обновлений…',
       update_status_latest: 'Установлена последняя версия',
@@ -337,8 +338,9 @@
       fld_coords: 'Coordinates',
       fld_host: 'Host',
       fld_bank_id: 'Bank ID',
-      footer_updates: 'Updates & Downloads (v1.2.0)',
-      release_modal_title: 'ScreenQR v1.2.0 — Updates & Downloads',
+      footer_updates: `Updates & Downloads (v${APP_VERSION})`,
+      footer_built_by: 'Built by Aslan Gomma',
+      release_modal_title: `ScreenQR v${APP_VERSION} — Updates & Downloads`,
       update_status_idle: 'Auto-update active',
       update_status_checking: 'Checking for updates…',
       update_status_latest: 'You are on the latest version',
@@ -2444,8 +2446,26 @@
     }
   }
 
+  function isCompanionServerHost() {
+    const proto = window.location.protocol;
+    if (proto !== 'http:' && proto !== 'https:') return false;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('companion') === '1') return true;
+    } catch (_) {}
+    const host = (window.location.hostname || '').toLowerCase();
+    if (!host || host === 'github.io' || host.endsWith('.github.io')) return false;
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]' || host.endsWith('.local')) {
+      return true;
+    }
+    if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+    if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+    if (/^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+    return false;
+  }
+
   async function checkCompanionServer() {
-    if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+    if (!isCompanionServerHost()) return;
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), 1600) : null;
     try {
@@ -2464,7 +2484,7 @@
         if (btn && state.payloads.length > 0) btn.hidden = false;
       }
     } catch (_) {
-      // Offline or hosted on static CDN / GitHub Pages — silently stay standalone
+      // Offline or standalone — stay silent
     } finally {
       if (timer) clearTimeout(timer);
     }

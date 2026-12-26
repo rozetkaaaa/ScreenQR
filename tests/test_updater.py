@@ -540,14 +540,17 @@ def test_apply_update_dry_run_all_platforms_and_dev(tmp_path: Path) -> None:
 def test_unix_runtime_atomic_swap_macos_zip_and_linux_tar(tmp_path: Path) -> None:
     cfg = AppConfig()
 
-    # macOS .zip runtime swap
+    # macOS .zip runtime swap (valid POSIX shell script so --version check succeeds on darwin CI)
     mac_runtime = tmp_path / "mac" / "Resources" / "runtime"
     mac_runtime.mkdir(parents=True)
     (mac_runtime / "ScreenQR").write_text("old-mac-v1.0.0", encoding="utf-8")
 
+    mac_payload = "#!/bin/sh\necho 'ScreenQR 1.2.0'\n"
     mac_zip = tmp_path / "ScreenQR-macos-universal.zip"
     with zipfile.ZipFile(mac_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("ScreenQR/runtime/ScreenQR", "new-mac-v1.2.0")
+        zinfo = zipfile.ZipInfo("ScreenQR/runtime/ScreenQR")
+        zinfo.external_attr = 0o755 << 16
+        zf.writestr(zinfo, mac_payload)
         zf.writestr("ScreenQR/runtime/_internal/data.txt", "bundle-ok")
 
     mac_info = UpdateInfo(
@@ -567,17 +570,18 @@ def test_unix_runtime_atomic_swap_macos_zip_and_linux_tar(tmp_path: Path) -> Non
     res_mac = mac_updater.apply_update(mac_info, downloaded_path=mac_zip, dry_run=False)
     assert res_mac.ok is True
     assert res_mac.action == "apply_update_ready_restart"
-    assert (mac_runtime / "ScreenQR").read_text(encoding="utf-8") == "new-mac-v1.2.0"
+    assert (mac_runtime / "ScreenQR").read_text(encoding="utf-8") == mac_payload
     assert (mac_runtime.parent / "runtime.bak" / "ScreenQR").read_text(encoding="utf-8") == "old-mac-v1.0.0"
 
-    # Linux .tar.gz runtime swap
+    # Linux .tar.gz runtime swap (valid POSIX shell script so --version check succeeds on linux CI)
     lin_runtime = tmp_path / "linux" / "screenqr" / "runtime"
     lin_runtime.mkdir(parents=True)
     (lin_runtime / "ScreenQR").write_text("old-linux-v1.0.0", encoding="utf-8")
 
     lin_tar = tmp_path / "ScreenQR-linux-x64.tar.gz"
+    lin_payload_text = "#!/bin/sh\necho 'ScreenQR 1.2.0'\n"
     with tarfile.open(lin_tar, "w:gz") as tf:
-        payload = b"new-linux-v1.2.0"
+        payload = lin_payload_text.encode("utf-8")
         ti = tarfile.TarInfo("screenqr/runtime/ScreenQR")
         ti.size = len(payload)
         ti.mode = 0o755
@@ -600,7 +604,7 @@ def test_unix_runtime_atomic_swap_macos_zip_and_linux_tar(tmp_path: Path) -> Non
     res_lin = lin_updater.apply_update(lin_info, downloaded_path=lin_tar, dry_run=False)
     assert res_lin.ok is True
     assert res_lin.action == "apply_update_ready_restart"
-    assert (lin_runtime / "ScreenQR").read_text(encoding="utf-8") == "new-linux-v1.2.0"
+    assert (lin_runtime / "ScreenQR").read_text(encoding="utf-8") == lin_payload_text
     assert (lin_runtime.parent / "runtime.bak" / "ScreenQR").read_text(encoding="utf-8") == "old-linux-v1.0.0"
 
 

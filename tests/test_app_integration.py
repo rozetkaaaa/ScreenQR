@@ -337,7 +337,10 @@ def test_settings_history_window_tabs_and_history_lifecycle(tmp_path: Path) -> N
     store.add(parse_payload("WIFI:T:WPA;S:StudioWiFi;P:pass;;", lang="ru"))
 
     saved_configs: list[AppConfig] = []
-    root = tk.Tk()
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk display unavailable: {exc}")
     root.withdraw()
     try:
         cfg = AppConfig(companion_port=0, language="ru")
@@ -600,7 +603,10 @@ def test_test_qr_images_and_window_render_scannable() -> None:
     assert any(d.raw_text == TEST_QR_URL for d in std_dets)
     assert any(d.raw_text == TEST_QR_WIFI for d in inv_dets)
 
-    root = tk.Tk()
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk display unavailable: {exc}")
     root.withdraw()
     try:
         win = build_test_qr_window(root, AppConfig(language="ru"))
@@ -625,7 +631,10 @@ def test_settings_history_window_update_controls_and_global_pwa(tmp_path: Path) 
         release_notes="New OTA release",
     )
 
-    root = tk.Tk()
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk display unavailable: {exc}")
     root.withdraw()
     try:
         cfg = AppConfig(companion_port=0, language="ru", auto_update_enabled=True)

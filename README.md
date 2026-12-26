@@ -10,6 +10,7 @@ ScreenQR is a lightweight, privacy-first cross-platform QR scanner for **Windows
 - **iOS / iPadOS Back-Tap Shortcut Portal:** https://rozetkaaaa.github.io/ScreenQR/ios/INSTALL_IOS.html
 - **SHA-256 OTA Update Manifest:** https://rozetkaaaa.github.io/ScreenQR/version.json
 - **Quiet Glass Design System:** [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md) · [`design/tokens.json`](design/tokens.json)
+- **Author & Engineering Portfolio:** [Aslan Gomma — Portfolio](https://rozetkaaaa.github.io/studio-previews/portfolio/?lang=en) · Related systems: [AevumPayFlow](https://rozetkaaaa.github.io/aevum-payflow/) · [Delphi Evidence Agent](https://github.com/rozetkaaaa/delphi-evidence-agent)
 
 ### Core Engineering Highlights
 - **Sub-50 ms Multi-Stage Decoding:** Fast `zxing-cpp` Stage 1 with lazy-loaded `OpenCV ArUco` / CLAHE fallback, cursor ROI prioritization, and 4K tiling for tiny, rotated, low-contrast, or inverted QR codes.
@@ -49,7 +50,7 @@ Released under the [MIT License](LICENSE).
 
 ## Русская документация (Russian Documentation)
 
-### ScreenQR v1.2.0 — Мгновенный кроссплатформенный сканер QR-кодов с экрана
+### ScreenQR v1.2.2 — Мгновенный кроссплатформенный сканер QR-кодов с экрана
 
 **Публичные ссылки и спецификации / Public Live Endpoints & Specs:**
 - **Репозиторий и релизы (GitHub):** https://github.com/rozetkaaaa/ScreenQR · [Последний релиз](https://github.com/rozetkaaaa/ScreenQR/releases/latest)

@@ -10,6 +10,19 @@ from __future__ import annotations
 import os
 import sys
 
+# Cap BLAS/OpenMP thread pools to 1 BEFORE numpy/cv2 can ever load.
+# ScreenQR uses numpy purely as a uint8 pixel buffer (never BLAS GEMM); on
+# 12-thread CPUs, OpenBLAS otherwise reserves ~363 MB of Private Commit and
+# spawns 11 idle worker threads at DLL load time.
+for _blas_env_var in (
+    "OPENBLAS_NUM_THREADS",
+    "OMP_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
+    "NUMEXPR_NUM_THREADS",
+):
+    os.environ.setdefault(_blas_env_var, "1")
+
 _CLI_OUTPUT_FLAGS = frozenset(
     {
         "--version",

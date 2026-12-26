@@ -20,11 +20,10 @@ import os
 from pathlib import Path
 import queue
 import signal
+import sys
 import threading
 import time
 from typing import TYPE_CHECKING, Any, Callable
-
-import numpy as np
 
 from screenqr import __app_name__, __version__
 from screenqr.contracts import (
@@ -46,7 +45,6 @@ from screenqr.core.actions import (
     play_scan_chime,
 )
 from screenqr.core.config import get_config_dir, load_config, save_config
-from screenqr.core.decoder import QRDecoder
 from screenqr.core.history import HistoryStore
 from screenqr.core.i18n import t
 from screenqr.core.instance import SingleInstanceGuard
@@ -57,13 +55,14 @@ from screenqr.platform.autostart import (
     enable_autostart,
     get_autostart_status,
 )
-from screenqr.platform.capture import ScreenCapturer
 from screenqr.platform.dpi import enable_dpi_awareness, get_cursor_position
 
 if TYPE_CHECKING:
     import tkinter as tk
 
     from screenqr.companion.server import CompanionServer
+    from screenqr.core.decoder import QRDecoder
+    from screenqr.platform.capture import ScreenCapturer
     from screenqr.platform.hotkeys import HotkeyManager
     from screenqr.ui.hud import ActionHUD
     from screenqr.ui.overlay import LaserOverlay
@@ -74,10 +73,18 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _UI_POLL_ACTIVE_MS = 10
-_UI_POLL_IDLE_MS = 16
+_UI_POLL_IDLE_MS = 100
 _UI_IDLE_BACKOFF_TICKS = 10
 _STARTUP_TRIM_DELAY_MS = 15_000
 _POST_SCAN_TRIM_DELAY_MS = 45_000
+
+# Win32 zero-poll event-driven UI loop constants
+_TCL_DONT_WAIT = 2
+_WIN32_QS_ALLINPUT = 0x04FF
+_WIN32_PM_REMOVE = 0x0001
+_WIN32_WAIT_MSG = 1  # WAIT_OBJECT_0 + nCount (nCount == 1)
+_WIN32_ACTIVE_WAIT_MS = 12
+_WIN32_IDLE_WAIT_MS = 30_000
 
 
 def _format_hotkey_label(spec: str) -> str:
@@ -112,7 +119,11 @@ def _release_frame_buffer(frame: CaptureFrame | None) -> None:
     """Drop references to multi-megabyte RGB screen buffers immediately after decode."""
     if frame is not None:
         try:
-            frame.image = np.empty((0, 0, 3), dtype=np.uint8)
+            np_mod = sys.modules.get("numpy")
+            if np_mod is not None:
+                frame.image = np_mod.empty((0, 0, 3), dtype=np_mod.uint8)
+            else:
+                frame.image = None  # type: ignore[assignment]
         except Exception:
             pass
 
@@ -135,8 +146,8 @@ class ScreenQRApp:
                 self.config.update_manifest_url = env_manifest
         self._pwa_dir = pwa_dir
 
-        self._capturer = ScreenCapturer()
-        self._decoder = QRDecoder()
+        self._capturer: ScreenCapturer | None = None
+        self._decoder: QRDecoder | None = None
         self._history: HistoryStore | None = None
         self._updater: Any = None
         self._latest_update_info: UpdateInfo | None = None
@@ -147,6 +158,11 @@ class ScreenQRApp:
         self._ui_queue: queue.Queue[Callable[[], None]] = queue.Queue()
         self._ui_idle_ticks: int = 0
         self._trim_timer_id: str | None = None
+        self._trim_due_at: float | None = None
+        self._win32_wake_lock = threading.Lock()
+        self._win32_wake_handle: Any = None
+        self._win32_k32: Any = None
+        self._win32_u32: Any = None
         self._running = False
         self._paused = False
         self._scan_busy = threading.Lock()
@@ -163,6 +179,20 @@ class ScreenQRApp:
         self._tray: TrayController | None = None
         self._hotkeys: HotkeyManager | None = None
         self._companion: CompanionServer | None = None
+
+    def _get_capturer(self) -> ScreenCapturer:
+        if self._capturer is None:
+            from screenqr.platform.capture import ScreenCapturer
+
+            self._capturer = ScreenCapturer()
+        return self._capturer
+
+    def _get_decoder(self) -> QRDecoder:
+        if self._decoder is None:
+            from screenqr.core.decoder import QRDecoder
+
+            self._decoder = QRDecoder()
+        return self._decoder
 
     def _get_history(self) -> HistoryStore:
         if self._history is None:
@@ -260,6 +290,7 @@ class ScreenQRApp:
         return self._settings_win
 
     def _cancel_memory_trim(self) -> None:
+        self._trim_due_at = None
         if self._trim_timer_id is not None and self._root is not None:
             try:
                 self._root.after_cancel(self._trim_timer_id)
@@ -272,9 +303,14 @@ class ScreenQRApp:
         if not self._running or self._root is None:
             return
         self._cancel_memory_trim()
+        clamped_ms = max(50, int(delay_ms))
+        if self._win32_wake_handle is not None:
+            self._trim_due_at = time.monotonic() + (clamped_ms / 1000.0)
+            self._signal_win32_wake()
+            return
         try:
             self._trim_timer_id = self._root.after(
-                max(50, int(delay_ms)),
+                clamped_ms,
                 self._run_scheduled_memory_trim,
             )
         except Exception:
@@ -282,6 +318,7 @@ class ScreenQRApp:
 
     def _run_scheduled_memory_trim(self) -> None:
         self._trim_timer_id = None
+        self._trim_due_at = None
         if not self._running or self._hold_active or self._scan_busy.locked():
             return
         stats = trim_working_set(run_gc=True)
@@ -518,17 +555,18 @@ class ScreenQRApp:
 
         frame: CaptureFrame | None = None
         try:
+            capturer = self._get_capturer()
             if region is not None:
-                frame = self._capturer.capture_region(region)
+                frame = capturer.capture_region(region)
             else:
-                frame = self._capturer.capture_full_screen()
+                frame = capturer.capture_full_screen()
 
             capture_ms = frame.capture_ms
             frame_width = frame.width
             frame_height = frame.height
             backend = frame.backend
 
-            detections, decode_ms = self._decoder.decode_frame(
+            detections, decode_ms = self._get_decoder().decode_frame(
                 frame,
                 cursor_pos=cursor,
                 deep=deep,
@@ -570,7 +608,7 @@ class ScreenQRApp:
         with Image.open(path) as img:
             width, height = img.size
 
-        detections, decode_ms = self._decoder.decode_file(path, deep=deep)
+        detections, decode_ms = self._get_decoder().decode_file(path, deep=deep)
         payloads = [
             parse_payload(det.raw_text, lang=self.config.language)
             for det in detections
@@ -591,6 +629,7 @@ class ScreenQRApp:
 
     def run_benchmark(self, iterations: int = 5) -> dict[str, Any]:
         """Measure real screen capture + decode latency and synthetic 1080p QR decode speed."""
+        import numpy as np
         from PIL import Image
         import qrcode
 
@@ -601,7 +640,7 @@ class ScreenQRApp:
         decode_times: list[float] = []
         total_times: list[float] = []
         frame_size = [0, 0]
-        backend = self._capturer.active_backend_name()
+        backend = self._get_capturer().active_backend_name()
         last_found = 0
 
         for _ in range(count):
@@ -619,10 +658,11 @@ class ScreenQRApp:
         qr_arr = np.asarray(qr_img.resize((220, 220), Image.Resampling.NEAREST), dtype=np.uint8)
         canvas[430:650, 850:1070] = qr_arr
 
+        decoder = self._get_decoder()
         synth_times: list[float] = []
         synth_decoded = False
         for _ in range(max(3, count)):
-            dets, d_ms = self._decoder.decode_image(canvas, deep=False)
+            dets, d_ms = decoder.decode_image(canvas, deep=False)
             synth_times.append(d_ms)
             if dets and dets[0].raw_text == "https://example.org/screenqr-benchmark":
                 synth_decoded = True
@@ -645,6 +685,7 @@ class ScreenQRApp:
 
     def run_self_test(self) -> dict[str, Any]:
         """Run an end-to-end offline diagnostic across decoder, payload shield, capture, tray, and autostart."""
+        import numpy as np
         from PIL import Image
         import qrcode
 
@@ -668,7 +709,7 @@ class ScreenQRApp:
             canvas[120:320, 160:360] = qr1
             canvas[360:560, 760:960] = qr2
 
-            dets, decode_ms = self._decoder.decode_image(canvas, deep=True)
+            dets, decode_ms = self._get_decoder().decode_image(canvas, deep=True)
             decoded_texts = {d.raw_text for d in dets}
             ok = url_text in decoded_texts and wifi_text in decoded_texts
             checks["decoder_multi_and_inverted"] = {
@@ -706,8 +747,9 @@ class ScreenQRApp:
 
         # 3. Screen capture permissions & backend availability
         try:
-            perm_ok, perm_msg = self._capturer.check_permissions()
-            backend = self._capturer.active_backend_name()
+            capturer = self._get_capturer()
+            perm_ok, perm_msg = capturer.check_permissions()
+            backend = capturer.active_backend_name()
             checks["capture_backend"] = {
                 "ok": bool(backend),
                 "backend": backend,
@@ -772,9 +814,205 @@ class ScreenQRApp:
     # Interactive Tray Daemon Mode
     # ------------------------------------------------------------------
 
+    def _init_win32_wake(self) -> bool:
+        """Create a Win32 auto-reset kernel Event for zero-poll UI queue wakeup."""
+        if sys.platform != "win32":
+            return False
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            u32 = ctypes.WinDLL("user32", use_last_error=True)
+            k32.CreateEventW.argtypes = [
+                ctypes.c_void_p,
+                wintypes.BOOL,
+                wintypes.BOOL,
+                wintypes.LPCWSTR,
+            ]
+            k32.CreateEventW.restype = wintypes.HANDLE
+            k32.SetEvent.argtypes = [wintypes.HANDLE]
+            k32.SetEvent.restype = wintypes.BOOL
+            k32.CloseHandle.argtypes = [wintypes.HANDLE]
+            k32.CloseHandle.restype = wintypes.BOOL
+            u32.MsgWaitForMultipleObjects.argtypes = [
+                wintypes.DWORD,
+                ctypes.POINTER(wintypes.HANDLE),
+                wintypes.BOOL,
+                wintypes.DWORD,
+                wintypes.DWORD,
+            ]
+            u32.MsgWaitForMultipleObjects.restype = wintypes.DWORD
+            u32.PeekMessageW.argtypes = [
+                ctypes.POINTER(wintypes.MSG),
+                wintypes.HWND,
+                wintypes.UINT,
+                wintypes.UINT,
+                wintypes.UINT,
+            ]
+            u32.PeekMessageW.restype = wintypes.BOOL
+            u32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
+            u32.TranslateMessage.restype = wintypes.BOOL
+            u32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+            u32.DispatchMessageW.restype = ctypes.c_ssize_t
+
+            handle = k32.CreateEventW(None, False, False, None)
+            if not handle:
+                return False
+            with self._win32_wake_lock:
+                self._win32_k32 = k32
+                self._win32_u32 = u32
+                self._win32_wake_handle = handle
+            return True
+        except Exception:
+            logger.debug("Win32 zero-poll wake init unavailable; using Tk timer loop", exc_info=True)
+            return False
+
+    def _signal_win32_wake(self) -> None:
+        with self._win32_wake_lock:
+            k32 = self._win32_k32
+            handle = self._win32_wake_handle
+            if k32 is not None and handle:
+                try:
+                    k32.SetEvent(handle)
+                except Exception:
+                    pass
+
+    def _close_win32_wake(self) -> None:
+        with self._win32_wake_lock:
+            k32 = self._win32_k32
+            handle = self._win32_wake_handle
+            self._win32_wake_handle = None
+            self._win32_k32 = None
+            self._win32_u32 = None
+            if k32 is not None and handle:
+                try:
+                    k32.CloseHandle(handle)
+                except Exception:
+                    pass
+
+    def _has_active_ui_or_timers(self, root: tk.Tk) -> bool:
+        """Return True whenever any overlay/HUD/window or Tk `after` timer needs 60fps pumping."""
+        if self._hold_active or self._scan_busy.locked():
+            return True
+        if self._settings_win is not None:
+            try:
+                if self._settings_win.is_open():
+                    return True
+            except Exception:
+                pass
+        if self._test_qr_win is not None:
+            try:
+                if self._test_qr_win.winfo_exists():
+                    return True
+            except Exception:
+                pass
+        if self._snip is not None and getattr(self._snip, "_window", None) is not None:
+            return True
+        if self._hud is not None:
+            if getattr(self._hud, "_window", None) is not None:
+                return True
+            toast = getattr(self._hud, "_toast", None)
+            if toast is not None and getattr(toast, "_window", None) is not None:
+                return True
+        if self._overlay is not None:
+            if getattr(self._overlay, "_flash_items", None):
+                return True
+            if getattr(self._overlay, "_radar_window", None) is not None:
+                return True
+        try:
+            if root.tk.call("after", "info"):
+                return True
+        except Exception:
+            pass
+        return False
+
+    def _drain_pending_ui_callbacks(self, limit: int = 64) -> int:
+        processed = 0
+        for _ in range(limit):
+            if not self._running or self._root is None:
+                break
+            try:
+                fn = self._ui_queue.get_nowait()
+            except queue.Empty:
+                break
+            processed += 1
+            try:
+                fn()
+            except Exception:
+                logger.exception("Unhandled UI callback error")
+        return processed
+
+    def _run_win32_event_loop(self, root: tk.Tk) -> None:
+        """Event-driven Windows mainloop: 0% CPU when idle, <0.5ms hotkey/tray wakeup."""
+        import ctypes
+        from ctypes import wintypes
+
+        u32 = self._win32_u32
+        wake_handle = self._win32_wake_handle
+        handles = (wintypes.HANDLE * 1)(wake_handle)
+        msg = wintypes.MSG()
+        empty_msg_wakes = 0
+
+        while self._running and self._root is root:
+            cb_count = self._drain_pending_ui_callbacks(limit=64)
+            if not self._running or self._root is not root:
+                break
+
+            due = self._trim_due_at
+            if due is not None and time.monotonic() >= due:
+                self._run_scheduled_memory_trim()
+
+            tk_events = 0
+            try:
+                while self._running and self._root is root and root.tk.dooneevent(_TCL_DONT_WAIT):
+                    tk_events += 1
+                    if tk_events >= 128:
+                        break
+            except Exception:
+                break
+
+            if not self._running or self._root is not root:
+                break
+            if not self._ui_queue.empty():
+                empty_msg_wakes = 0
+                continue
+
+            if cb_count > 0 or tk_events > 0:
+                empty_msg_wakes = 0
+
+            if self._has_active_ui_or_timers(root):
+                wait_ms = _WIN32_ACTIVE_WAIT_MS
+            elif self._trim_due_at is not None:
+                rem_ms = int((self._trim_due_at - time.monotonic()) * 1000.0) + 10
+                wait_ms = max(10, min(_WIN32_IDLE_WAIT_MS, rem_ms))
+            else:
+                wait_ms = _WIN32_IDLE_WAIT_MS
+
+            ret = u32.MsgWaitForMultipleObjects(
+                1,
+                handles,
+                False,
+                wintypes.DWORD(wait_ms),
+                wintypes.DWORD(_WIN32_QS_ALLINPUT),
+            )
+            if ret == _WIN32_WAIT_MSG and cb_count == 0 and tk_events == 0:
+                empty_msg_wakes += 1
+                if empty_msg_wakes >= 3:
+                    # Drain any non-Tk Win32 thread message so it can never busy-spin
+                    if u32.PeekMessageW(ctypes.byref(msg), None, 0, 0, _WIN32_PM_REMOVE):
+                        u32.TranslateMessage(ctypes.byref(msg))
+                        u32.DispatchMessageW(ctypes.byref(msg))
+                    else:
+                        time.sleep(0.015)
+                    empty_msg_wakes = 0
+            else:
+                empty_msg_wakes = 0
+
     def post_ui(self, fn: Callable[[], None]) -> None:
         """Schedule a callable to run safely on the Tkinter main thread."""
         self._ui_queue.put(fn)
+        self._signal_win32_wake()
 
     def run_tray(
         self,
@@ -886,42 +1124,30 @@ class ScreenQRApp:
             elif cmd == "TEST_QR":
                 root.after(120, self.show_test_qr_window)
 
-        # Pre-warm HUD & laser overlay 350ms after startup so first hotkey press is instant
-        def _prewarm_ui() -> None:
-            try:
-                self._get_overlay()
-                self._get_hud()
-            except Exception:
-                pass
-
-        root.after(350, _prewarm_ui)
+        # Use true zero-poll Win32 MsgWaitForMultipleObjects on Windows;
+        # fall back cleanly to adaptive Tk timer polling on macOS/Linux.
+        use_win32_loop = self._init_win32_wake()
 
         # Trim startup working set once truly idle (15s after tray initialization)
         self._schedule_memory_trim(delay_ms=_STARTUP_TRIM_DELAY_MS)
 
-        root.after(_UI_POLL_ACTIVE_MS, self._drain_ui_queue)
         try:
-            root.mainloop()
+            if use_win32_loop:
+                self._run_win32_event_loop(root)
+            else:
+                root.after(_UI_POLL_ACTIVE_MS, self._drain_ui_queue)
+                root.mainloop()
         except KeyboardInterrupt:
             pass
         finally:
             self.shutdown()
+            self._close_win32_wake()
         return 0
 
     def _drain_ui_queue(self) -> None:
         if not self._running or self._root is None:
             return
-        processed = 0
-        for _ in range(32):
-            try:
-                fn = self._ui_queue.get_nowait()
-            except queue.Empty:
-                break
-            processed += 1
-            try:
-                fn()
-            except Exception:
-                logger.exception("Unhandled UI callback error")
+        processed = self._drain_pending_ui_callbacks(limit=32)
         if self._running and self._root is not None:
             if processed > 0 or self._hold_active or self._scan_busy.locked():
                 self._ui_idle_ticks = 0
@@ -1003,7 +1229,7 @@ class ScreenQRApp:
 
         frame: CaptureFrame | None = None
         try:
-            frame = self._capturer.capture_full_screen()
+            frame = self._get_capturer().capture_full_screen()
         except Exception as exc:
             logger.exception("Snip pre-capture failed")
             self._present_scan_error(str(exc))
@@ -1287,6 +1513,7 @@ class ScreenQRApp:
         self._running = False
         self._hold_active = False
         self._cancel_memory_trim()
+        self._signal_win32_wake()
 
         self._stop_update_loop()
         self._updater = None

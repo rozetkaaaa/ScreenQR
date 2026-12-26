@@ -6,10 +6,11 @@ READ-ONLY for feature workers unless updated via [CONTRACT-DELTA] broadcast.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 import sys
 
-import numpy as np
+if TYPE_CHECKING:
+    import numpy as np
 
 PayloadKind = Literal[
     "url",
