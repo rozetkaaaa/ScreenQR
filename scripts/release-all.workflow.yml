@@ -124,7 +124,7 @@ jobs:
         with:
           name: screenqr-windows-x64
           path: |
-            dist/ScreenQR.exe
+            release-win/ScreenQR.exe
             ScreenQR-windows-x64.zip
 
   build-macos:
@@ -428,6 +428,9 @@ jobs:
 
       - name: Stage iOS Shortcut and verify release assets
         run: |
+          # Flatten any nested artifact directory (e.g. release-win/ or dist/) into release-artifacts/
+          find release-artifacts -mindepth 2 -type f -exec mv -f {} release-artifacts/ \;
+          find release-artifacts -mindepth 1 -type d -empty -delete
           if [ ! -s release-artifacts/ScreenQR-BackTap.shortcut ]; then
             cp mobile/ios/shortcut/ScreenQR-BackTap.shortcut release-artifacts/ScreenQR-BackTap.shortcut
           fi
